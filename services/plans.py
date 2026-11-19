@@ -29,8 +29,8 @@ class Plan:
 PLANS: tuple[Plan, ...] = (
     Plan(
         id="free",
-        name="Free",
-        description="Everything PSAT does today, at no cost.",
+        name="Pug",
+        description="Everything snif does today, at no cost.",
         price_cents=0,
         currency="USD",
         interval="month",
@@ -39,12 +39,12 @@ PLANS: tuple[Plan, ...] = (
     ),
     Plan(
         id="pro",
-        name="Pro",
-        description="For teams who want to support PSAT's development.",
+        name="Bloodhound",
+        description="For teams who want to support snif's development.",
         price_cents=10_000,
         currency="USD",
         interval="month",
-        features=("Everything in Free", "Pro benefits will be announced before Pro goes on sale"),
+        features=("Everything in Pug", "Bloodhound benefits will be announced before it goes on sale"),
         coming_soon=True,
     ),
 )

@@ -46,6 +46,16 @@ def test_catalogue_lists_free_and_pro_with_prices_in_cents(plain_client):
     assert (plans["free"]["coming_soon"], plans["pro"]["coming_soon"]) == (False, True)
 
 
+def test_catalogue_copy_uses_the_product_and_dog_names(plain_client):
+    plans = {p["id"]: p for p in plain_client.get("/api/plans").json()}
+    assert (plans["free"]["name"], plans["pro"]["name"]) == ("Pug", "Bloodhound")
+    assert plans["free"]["description"] == "Everything snif does today, at no cost."
+    assert plans["pro"]["description"] == "For teams who want to support snif's development."
+    assert plans["pro"]["features"][0] == "Everything in Pug"
+    text = repr(plans)
+    assert "PSAT" not in text and "Free" not in text and "Pro" not in text
+
+
 def test_catalogue_is_a_public_read_at_the_edge():
     from utils.edge import account_route, public_read
 
