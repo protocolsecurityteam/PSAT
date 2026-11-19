@@ -54,6 +54,7 @@ PUBLIC_READS = (
     "/api/protocols/{protocol_id}/tvl",
     "/api/monitored-contracts",
     "/api/monitored-events",
+    "/api/plans",
 )
 SAFE_ARTIFACTS = frozenset({"upgrade_history", "dependencies", "dependency_graph_viz", "policy_state"})
 

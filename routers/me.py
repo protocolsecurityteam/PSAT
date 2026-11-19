@@ -71,6 +71,7 @@ def get_me(user: User = Depends(deps.require_user)) -> dict:
         "display_name": user.display_name,
         "avatar_url": user.avatar_url,
         "is_admin": is_admin(user),
+        "plan": user.plan,
     }
 
 

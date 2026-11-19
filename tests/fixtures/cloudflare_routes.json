@@ -44,6 +44,7 @@
   ["GET", "/api/me/webhooks"],
   ["GET", "/api/monitored-contracts"],
   ["GET", "/api/monitored-events"],
+  ["GET", "/api/plans"],
   ["GET", "/api/protocols/{protocol_id}/events"],
   ["GET", "/api/protocols/{protocol_id}/monitoring"],
   ["GET", "/api/protocols/{protocol_id}/subscriptions"],

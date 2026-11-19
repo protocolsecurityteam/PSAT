@@ -28,6 +28,7 @@ from routers import (
     me,
     meta,
     monitored,
+    plans,
     predicate_capabilities,
     protocols,
     spa,
@@ -336,6 +337,7 @@ app.include_router(agent.router)
 app.include_router(predicate_capabilities.router)
 app.include_router(auth.router)
 app.include_router(me.router)
+app.include_router(plans.router)
 # SPA catch-all MUST be last.
 app.include_router(spa.router)
 
