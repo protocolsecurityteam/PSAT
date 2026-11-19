@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api/client.js";
 import { requestSignIn, useSession } from "../api/session.js";
+import PlanArt from "./PlanArt.jsx";
 
 export function formatPrice(plan) {
   const cents = plan.price_cents;
@@ -18,6 +19,7 @@ function PlanCard({ plan, current }) {
   return (
     <section className={`panel plan-card${current ? " plan-card-current" : ""}`} aria-labelledby={headingId}>
       <header className="plan-card-header">
+        <PlanArt planId={plan.id} />
         <h2 id={headingId}>{plan.name}</h2>
         {current && <span className="plan-badge">Current plan</span>}
       </header>

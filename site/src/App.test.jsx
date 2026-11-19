@@ -101,12 +101,12 @@ describe("App router smoke tests", () => {
 
   it("renders the plan page at /account/plan", async () => {
     setFetchHandler("/api/plans", () => [
-      { id: "free", name: "Free", description: "", price_cents: 0, currency: "USD", interval: "month", features: [], coming_soon: false },
+      { id: "free", name: "Pug", description: "", price_cents: 0, currency: "USD", interval: "month", features: [], coming_soon: false },
     ]);
     navigateTo("/account/plan");
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "My plan" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Free" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Pug" })).toBeInTheDocument();
     expect(screen.queryByText("Sign in to manage alerts")).toBeNull();
     expect(screen.queryByText(/Detect every/i)).toBeNull();
     expectNoCrash();
