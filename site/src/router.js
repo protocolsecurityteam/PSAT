@@ -20,7 +20,7 @@ export function parseLocationPath(pathname) {
   }
 
   if (segments[0] === "account") {
-    return { mode: "account", value: null };
+    return { mode: segments[1] === "plan" ? "plan" : "account", value: null };
   }
 
   if (segments[0] === "reset-password") {

@@ -99,6 +99,29 @@ describe("App router smoke tests", () => {
     expectNoCrash();
   });
 
+  it("renders the plan page at /account/plan", async () => {
+    setFetchHandler("/api/plans", () => [
+      { id: "free", name: "Free", description: "", price_cents: 0, currency: "USD", interval: "month", features: [], coming_soon: false },
+    ]);
+    navigateTo("/account/plan");
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "My plan" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Free" })).toBeInTheDocument();
+    expect(screen.queryByText("Sign in to manage alerts")).toBeNull();
+    expect(screen.queryByText(/Detect every/i)).toBeNull();
+    expectNoCrash();
+  });
+
+  it("links to the plan page from the menu's account section", async () => {
+    navigateTo("/");
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(await screen.findByRole("button", { name: "My plan" }));
+    expect(window.location.pathname).toBe("/account/plan");
+    expect(await screen.findByRole("heading", { level: 1, name: "My plan" })).toBeInTheDocument();
+    expectNoCrash();
+  });
+
   it("opens the sign-in dialog when a request needs an account", async () => {
     setFetchHandler("/api/auth/config", () => ({ enabled: true, providers: ["github"], dev_login: false }));
     // Any route works; /account renders fastest.

@@ -5,6 +5,7 @@ import { api, getAdminKey, setAdminKey } from "./api/client.js";
 import { refreshSession } from "./api/session.js";
 import { useAdminResolved, useIsAdmin } from "./api/useIsAdmin.js";
 import AccountPage from "./account/AccountPage.jsx";
+import PlansPage from "./account/PlansPage.jsx";
 import ResetPasswordPage from "./account/ResetPasswordPage.jsx";
 import SignInModal from "./account/SignInModal.jsx";
 import ProductHero from "./ProductHero.jsx";
@@ -217,6 +218,7 @@ export default function App() {
   const isMonitor = viewMode === "monitor";
   const isCompany = viewMode === "company";
   const isAccount = viewMode === "account";
+  const isPlan = viewMode === "plan";
   const isResetPassword = viewMode === "reset-password";
 
   return (
@@ -286,8 +288,9 @@ export default function App() {
         </div>
       )}
       {isAccount && <AccountPage onOpenCompany={openCompany} />}
+      {isPlan && <PlansPage />}
       {isResetPassword && <ResetPasswordPage />}
-      {!isMonitor && !isCompany && !isAccount && !isResetPassword && (
+      {!isMonitor && !isCompany && !isAccount && !isPlan && !isResetPassword && (
         <>
           <ProductHero />
           <RunsPage

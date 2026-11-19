@@ -5,6 +5,9 @@ import { useHasAdminKey } from "./api/useIsAdmin.js";
 export default function HamburgerMenu({ onClose, viewMode, companyName, companyTab, isAdmin, onNavigate, onNavigateCompanyTab }) {
   const { status, user } = useSession();
   const hasAdminKey = useHasAdminKey();
+  const planLink = (
+    <button className={`hamburger-link ${viewMode === "plan" ? "active" : ""}`} onClick={() => { onNavigate("/account/plan", "plan"); onClose(); }}>My plan</button>
+  );
   return (
     <>
       <div className="hamburger-backdrop" onClick={onClose} />
@@ -32,10 +35,14 @@ export default function HamburgerMenu({ onClose, viewMode, companyName, companyT
           {status === "signed_in" ? (
             <>
               <button className={`hamburger-link ${viewMode === "account" ? "active" : ""}`} onClick={() => { onNavigate("/account", "account"); onClose(); }}>Alerts &amp; webhooks</button>
+              {planLink}
               <button className="hamburger-link" onClick={() => { signOut(); onClose(); }}>Sign out</button>
             </>
           ) : (
-            <button className="hamburger-link" onClick={() => { requestSignIn(); onClose(); }}>Sign in</button>
+            <>
+              {planLink}
+              <button className="hamburger-link" onClick={() => { requestSignIn(); onClose(); }}>Sign in</button>
+            </>
           )}
         </nav>
         {hasAdminKey && (

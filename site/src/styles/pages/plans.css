@@ -1,0 +1,72 @@
+.plans-signin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.plans-signin .lede {
+  margin: 0;
+}
+
+.plans-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plan-card-current {
+  border-color: rgba(45, 212, 191, 0.45);
+}
+
+.plan-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plan-card-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.plan-badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.plan-price {
+  margin: 0;
+  font-family: "Space Grotesk", "Instrument Sans", system-ui, sans-serif;
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.plan-description {
+  margin: 0;
+}
+
+.plan-features {
+  margin: 0;
+  padding-left: 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-action {
+  align-self: flex-start;
+  margin-top: auto;
+}
