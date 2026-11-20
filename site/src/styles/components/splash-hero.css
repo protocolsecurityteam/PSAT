@@ -88,10 +88,10 @@
 .ph-dog {
   /* Eye positions as fractions of the image; move these when the art changes. */
   --eye-y: 43.5%;
-  --eye-left-x: 30%;
-  --eye-right-x: 70%;
+  --eye-left-x: 31%;
+  --eye-right-x: 69%;
   /* Mirrored tilt: left eye counterclockwise, right eye clockwise. */
-  --eye-tilt: 15deg;
+  --eye-tilt: 12deg;
   --heart-green: #4ade80;
 
   position: relative;
@@ -103,6 +103,9 @@
   border-radius: 0;
   background: none;
   cursor: pointer;
+  user-select: none;
+  /* Finger strokes pet the dog instead of scrolling the page. */
+  touch-action: none;
   /* Lets the eyes and heart size themselves from the figure (cqw). */
   container-type: inline-size;
   -webkit-tap-highlight-color: transparent;
@@ -151,12 +154,13 @@
 .ph-eye-l { left: var(--eye-left-x); --eye-rotate: calc(var(--eye-tilt) * -1); }
 .ph-eye-r { left: var(--eye-right-x); --eye-rotate: var(--eye-tilt); }
 
+/* Centred on the pointer that spawned it, or above the head for a keyboard poke. */
 .ph-heart {
   position: absolute;
-  left: 50%;
-  top: calc(var(--eye-y) - 30%);
+  left: var(--heart-x, 50%);
+  top: var(--heart-y, calc(var(--eye-y) - 21%));
   font-family: "Fraunces", Georgia, serif;
-  font-size: 18cqw;
+  font-size: calc(18cqw * var(--heart-scale, 1));
   line-height: 1;
   color: var(--heart-green);
   text-shadow: 0 0 20px rgba(74, 222, 128, 0.5);
@@ -164,15 +168,15 @@
   animation: ph-heart-float 1400ms ease-out forwards;
 }
 @keyframes ph-heart-float {
-  0%   { opacity: 0; transform: translate(-50%, 0) scale(0.6); }
-  15%  { opacity: 1; transform: translate(-50%, -12%) scale(1.12); }
-  30%  { opacity: 1; transform: translate(-50%, -30%) scale(1); }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--drift, 0px)), -260%) scale(1); }
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  15%  { opacity: 1; transform: translate(-50%, -62%) scale(1.12); }
+  30%  { opacity: 1; transform: translate(-50%, -80%) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--drift, 0px)), -310%) scale(1); }
 }
 @keyframes ph-heart-fade {
-  0%   { opacity: 0; transform: translate(-50%, 0); }
-  25%  { opacity: 1; transform: translate(-50%, 0); }
-  100% { opacity: 0; transform: translate(-50%, 0); }
+  0%   { opacity: 0; transform: translate(-50%, -50%); }
+  25%  { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -50%); }
 }
 
 .ph-meta {

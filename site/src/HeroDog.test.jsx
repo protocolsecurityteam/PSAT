@@ -37,20 +37,21 @@ describe("HeroDog", () => {
     expect(eyes(container)).toBe("O O");
   });
 
-  it("goes excited when poked, sends up a heart, then settles back to open", () => {
+  it("goes excited on a keyboard poke, sends up a heart above the head, then settles back to open", () => {
     const { container } = render(<HeroDog src="dog.png" />);
+    // A click with no pointer behind it, as Enter or Space sends.
     fireEvent.click(screen.getByRole("button", { name: "Pet the dog" }));
     expect(eyes(container)).toBe("> <");
 
-    advance(1);
     const heart = container.querySelector(".ph-heart");
     expect(heart).not.toBeNull();
+    expect(heart.style.getPropertyValue("--heart-x")).toBe("");
     expect(heart.textContent).toBe("♥︎");
 
     fireEvent.animationEnd(heart);
     expect(container.querySelector(".ph-heart")).toBeNull();
 
-    advance(1199);
+    advance(1200);
     expect(eyes(container)).toBe("O O");
   });
 
@@ -65,6 +66,18 @@ describe("HeroDog", () => {
     advance(300);
     expect(container.querySelectorAll(".ph-heart")).toHaveLength(3);
     expect(eyes(container)).toBe("> <");
+  });
+
+  it("caps the hearts on screen and makes room again as they fade", () => {
+    const { container } = render(<HeroDog src="dog.png" />);
+    const dog = screen.getByRole("button", { name: "Pet the dog" });
+    for (let i = 0; i < 40; i++) fireEvent.click(dog);
+    const hearts = container.querySelectorAll(".ph-heart");
+    expect(hearts).toHaveLength(25);
+
+    fireEvent.animationEnd(hearts[0]);
+    fireEvent.click(dog);
+    expect(container.querySelectorAll(".ph-heart")).toHaveLength(25);
   });
 
   it("leaves no timers running once unmounted", () => {
