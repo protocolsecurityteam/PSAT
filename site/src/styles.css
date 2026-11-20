@@ -25,6 +25,7 @@
 @import "./styles/surface/layout-principal-nodes-groups.css";
 @import "./styles/surface/layout-zorder.css";
 @import "./styles/pages/home-hero.css";
+@import "./styles/pages/home-sections.css";
 @import "./styles/components/protocol-logo.css";
 @import "./styles/pages/company-hero.css";
 @import "./styles/pages/pipeline-dashboard.css";
@@ -40,5 +41,4 @@
 @import "./styles/surface/addresses-modal.css";
 @import "./styles/surface/bulk-import.css";
 @import "./styles/components/splash-hero.css";
-@import "./styles/components/product-hero.css";
 @import "./styles/pages/account.css";

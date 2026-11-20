@@ -1,5 +1,11 @@
 import React, { useEffect, useRef } from "react";
-import FractalMesh from "./FractalMesh.jsx";
+
+import HeroDog from "./HeroDog.jsx";
+
+import tileA from "./assets/ball.png";
+import tileB from "./assets/bone.png";
+// Placeholder for the hero figure beside the title.
+import heroFigure from "./assets/Rufus.png";
 
 const CYCLE_WORDS = ["exploit", "backdoor", "privilege", "trap", "upgrade"];
 const SCRAMBLE_CHARS = "abcdefghijklmnopqrstuvwxyz";
@@ -56,13 +62,31 @@ function useCyclingWord(words) {
   return ref;
 }
 
+// Starts two cells past the top-left so the one-cell drift never exposes a
+// gap; extra columns cover ultrawide screens, extra rows a hero taller than
+// the viewport.
+const TILE_ROWS = 12;
+const TILE_COLS = 28;
+
+function TileField() {
+  const cells = [];
+  for (let r = 0; r < TILE_ROWS; r++) {
+    for (let c = 0; c < TILE_COLS; c++) {
+      cells.push(
+        <span key={`${r}-${c}`} className="ph-tile">
+          <img src={(r + c) % 2 ? tileB : tileA} alt="" draggable="false" />
+        </span>
+      );
+    }
+  }
+  return <div className="ph-tiles" aria-hidden="true">{cells}</div>;
+}
+
 export default function ProductHero() {
   const wordRef = useCyclingWord(CYCLE_WORDS);
   return (
     <section className="ph" aria-labelledby="ph-title">
-      <FractalMesh />
-      <div className="ph-veil" aria-hidden="true" />
-
+      <TileField />
       <div className="ph-content">
         <header className="ph-meta">
           <span className="ph-meta-dot" />
@@ -70,17 +94,22 @@ export default function ProductHero() {
           <span className="ph-meta-faint">v0.1</span>
         </header>
 
-        <h1 id="ph-title" className="ph-title">
-          Detect every<br />
-          <span ref={wordRef} className="ph-title-em ph-title-em-dim">exploit</span><br />
-          before they do.
-        </h1>
+        <div className="ph-main">
+          <div className="ph-text">
+            <h1 id="ph-title" className="ph-title">
+              Detect every<br />
+              <span ref={wordRef} className="ph-title-em ph-title-em-dim">exploit</span><br />
+              before they do.
+            </h1>
 
-        <p className="ph-sub">
-          PSAT walks every contract a protocol touches —
-          exposing owner traps, upgrade backdoors, privileged paths, and{' '}
-          <em>the exploits a predator would hit first.</em>
-        </p>
+            <p className="ph-sub">
+              SNIF walks every contract a protocol touches —
+              exposing owner traps, upgrade backdoors, privileged paths, and{' '}
+              <em>the exploits a predator would hit first.</em>
+            </p>
+          </div>
+          <HeroDog src={heroFigure} />
+        </div>
       </div>
     </section>
   );

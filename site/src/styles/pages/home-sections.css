@@ -1,0 +1,311 @@
+/* About + score carousel, between the hero and the protocol list. */
+
+/* One flat background under About, the carousel and the protocol list; the
+   edge against the hero is deliberately hard. */
+.home-below-hero {
+  background: #232a3c;
+}
+
+.home-about,
+.home-scores {
+  --bone: #f4ede1;
+  --bone-mute: rgba(244, 237, 225, 0.78);
+  --bone-faint: rgba(244, 237, 225, 0.5);
+  --sky: #8fd3ff;
+  --line-soft: rgba(244, 237, 225, 0.12);
+  --line-strong: rgba(244, 237, 225, 0.24);
+
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 96px 48px;
+  color: var(--bone);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  box-sizing: border-box;
+}
+
+.home-eyebrow {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+
+.home-section-title {
+  margin: 10px 0 0;
+  font-family: "Fraunces", Georgia, serif;
+  font-variation-settings: "opsz" 144, "SOFT" 30, "WONK" 0;
+  font-size: clamp(36px, 4.4vw, 64px);
+  font-weight: 320;
+  line-height: 1.02;
+  letter-spacing: -0.028em;
+  color: var(--bone);
+}
+
+/* Inset rules: one under the hero's hard edge, one between the pillars and
+   the carousel. */
+.home-about::before,
+.home-scores::before {
+  content: "";
+  display: block;
+  height: 1px;
+  background: var(--line-strong);
+}
+.home-about::before { margin-bottom: 72px; }
+.home-scores::before { margin-bottom: 64px; }
+
+/* About */
+.home-about {
+  padding-top: 40px;
+  padding-bottom: 72px;
+}
+.home-about-lede {
+  max-width: 68ch;
+  margin-top: 28px;
+}
+.home-about-lede p {
+  margin: 0 0 18px;
+  font-size: 15px;
+  font-weight: 300;
+  line-height: 1.75;
+  color: var(--bone-mute);
+}
+.home-about-lede p:last-child {
+  font-family: "Fraunces", Georgia, serif;
+  font-variation-settings: "opsz" 36, "SOFT" 60, "WONK" 0;
+  font-style: italic;
+  font-size: 19px;
+  line-height: 1.5;
+  color: var(--bone);
+}
+
+.home-about-pillars {
+  list-style: none;
+  margin: 56px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--line-strong);
+}
+.home-about-pillar {
+  padding: 28px 32px 8px 0;
+}
+.home-about-pillar + .home-about-pillar {
+  padding-left: 32px;
+  border-left: 1px solid var(--line-soft);
+}
+.home-about-pillar-n {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--sky);
+}
+.home-about-pillar h3 {
+  margin: 10px 0 12px;
+  font-family: "Fraunces", Georgia, serif;
+  font-variation-settings: "opsz" 36, "SOFT" 60, "WONK" 0;
+  font-size: 28px;
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: -0.012em;
+  color: var(--bone);
+}
+.home-about-pillar p {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--bone-mute);
+}
+
+/* Score carousel */
+.home-scores {
+  padding-top: 0;
+  padding-bottom: 32px;
+}
+
+.home-scores-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+
+.home-scores-nav {
+  display: flex;
+  gap: 8px;
+}
+.home-scores-nav button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--bone);
+  font-size: 18px;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+.home-scores-nav button:hover:not(:disabled) {
+  border-color: var(--sky);
+  color: var(--sky);
+}
+.home-scores-nav button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.home-score-track {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 0;
+  scrollbar-width: none;
+  outline: none;
+}
+.home-score-track::-webkit-scrollbar {
+  display: none;
+}
+/* Mouse drag-to-scroll (ScoreCarousel's useDragScroll). */
+.home-score-track {
+  cursor: grab;
+  user-select: none;
+}
+.home-score-track img {
+  -webkit-user-drag: none;
+}
+.home-score-track.is-dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+}
+.home-score-track.is-dragging .home-score-card {
+  cursor: grabbing;
+}
+.home-score-track:focus-visible {
+  outline: 1px solid var(--sky);
+  outline-offset: 4px;
+}
+
+.home-score-card-slot {
+  flex: 0 0 clamp(240px, 22vw, 300px);
+  scroll-snap-align: start;
+}
+
+.home-score-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  height: 100%;
+  padding: 24px;
+  box-sizing: border-box;
+  background: rgba(244, 237, 225, 0.03);
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  color: var(--bone);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.home-score-card:hover,
+.home-score-card:focus-visible {
+  background: rgba(143, 211, 255, 0.06);
+  border-color: rgba(143, 211, 255, 0.55);
+  outline: none;
+}
+
+.home-score-card-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+/* No overflow clip: Fraunces italic draws past its advance and gets cut. */
+.home-score-card-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: "Fraunces", Georgia, serif;
+  font-variation-settings: "opsz" 36, "SOFT" 60, "WONK" 0;
+  font-size: 22px;
+  font-style: italic;
+  text-transform: capitalize;
+}
+
+.home-score-card-letter {
+  font-family: "Fraunces", Georgia, serif;
+  font-variation-settings: "opsz" 144, "SOFT" 30, "WONK" 0;
+  font-size: 88px;
+  font-weight: 340;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+}
+
+.home-score-card-figs {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--bone-faint);
+}
+/* Not on the whole row: uppercase would turn λ into Λ. */
+.home-score-card-label {
+  text-transform: uppercase;
+}
+/* Plex Mono has no Greek. */
+.home-score-card-lambda {
+  font-family: "Fraunces", Georgia, serif;
+  font-style: italic;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.home-score-card-figs b {
+  font-weight: 500;
+  color: var(--bone);
+  font-feature-settings: "tnum" 1;
+}
+
+.home-score-card-note {
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--bone-faint);
+}
+
+@media (max-width: 900px) {
+  .home-about,
+  .home-scores {
+    padding: 64px 24px;
+  }
+  .home-about { padding-top: 32px; padding-bottom: 40px; }
+  .home-scores { padding-top: 0; padding-bottom: 24px; }
+  .home-about::before { margin-bottom: 48px; }
+  .home-scores::before { margin-bottom: 40px; }
+  .home-about-pillars { grid-template-columns: 1fr; }
+  .home-about-pillar,
+  .home-about-pillar + .home-about-pillar {
+    padding: 24px 0;
+    border-left: none;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  /* The carousel's divider sits right below. */
+  .home-about-pillar:last-child { border-bottom: none; }
+}
+
+@media (max-width: 560px) {
+  .home-about,
+  .home-scores {
+    padding: 44px 18px;
+  }
+  .home-about { padding-top: 24px; padding-bottom: 32px; }
+  .home-scores { padding-top: 0; }
+  .home-scores-header { align-items: center; }
+  .home-score-card-slot { flex-basis: 78vw; }
+  .home-score-card-letter { font-size: 72px; }
+}

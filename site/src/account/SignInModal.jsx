@@ -149,7 +149,7 @@ export default function SignInModal({ onClose, initialError = null }) {
   }
 
   function enterAdminKey() {
-    const entered = window.prompt("Paste your PSAT admin key:");
+    const entered = window.prompt("Paste your SNIF admin key:");
     if (entered) {
       setAdminKey(entered);
       onClose();

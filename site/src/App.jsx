@@ -17,6 +17,8 @@ import PipelineDashboard from "./pages/PipelineDashboard.jsx";
 import CompanyOverview from "./pages/CompanyOverview.jsx";
 import LoadingFallback from "./LoadingFallback.jsx";
 import RunsPage from "./pages/RunsPage.jsx";
+import HomeAbout from "./pages/HomeAbout.jsx";
+import ScoreCarousel from "./pages/ScoreCarousel.jsx";
 import BulkImportModal from "./bulkImport/BulkImportModal.jsx";
 
 // Lazy so the home bundle stays slim; Vite dedupes it with CompanyOverview's
@@ -68,7 +70,7 @@ export default function App() {
     try {
       if ((await loadAuthConfig()).adminKey) {
         if (getAdminKey()) return;
-        const entered = window.prompt("Paste your PSAT admin key:");
+        const entered = window.prompt("Paste your SNIF admin key:");
         if (entered) setAdminKey(entered);
         return;
       }
@@ -226,7 +228,7 @@ export default function App() {
           <button className="hamburger-btn" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu">
             <span className="hamburger-icon" />
           </button>
-          <button className="top-nav-brand" onClick={() => { navigate("/", "default"); refreshAnalyses(); }}>PSAT</button>
+          <button className="top-nav-brand" onClick={() => { navigate("/", "default"); refreshAnalyses(); }}>SNIF</button>
           {companyName && <span className="top-nav-context">{companyName}</span>}
         </div>
         <div className="top-nav-right">
@@ -290,10 +292,14 @@ export default function App() {
       {!isMonitor && !isCompany && !isAccount && !isResetPassword && (
         <>
           <ProductHero />
-          <RunsPage
-            analyses={analyses}
-            onSelectCompany={openCompany}
-          />
+          <div className="home-below-hero">
+            <HomeAbout />
+            <ScoreCarousel onSelectCompany={openCompany} />
+            <RunsPage
+              analyses={analyses}
+              onSelectCompany={openCompany}
+            />
+          </div>
         </>
       )}
     </ErrorBoundary>

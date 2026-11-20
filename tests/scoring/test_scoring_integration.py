@@ -44,6 +44,7 @@ from services.scoring.persist import (
 from services.scoring.population import replace_contract_signals
 from services.scoring.schema import FunctionSignal, ScoreDocument, entity_key, not_determined_signal_defaults
 from utils.scoring_status import (
+    GRADE_STATE_COMPUTED,
     GRADE_STATE_NOT_DETERMINED,
     MODEL_VERSION,
     PERIMETER_NOT_DETERMINED,
@@ -582,6 +583,63 @@ def test_score_endpoint_404s(fx, api_client, company_name, detail):
     response = api_client.get(f"/api/company/{company_name or fx.protocol.name}/score")
     assert response.status_code == 404
     assert response.json()["detail"] == detail
+
+
+def _computed(protocol_id: int, lam: float, **overrides: Any) -> ScoreDocument:
+    return _document(
+        protocol_id,
+        grade_state=GRADE_STATE_COMPUTED,
+        grade_lambda=lam,
+        grade_exposure=1000.0,
+        confidence_pct=75.0,
+        **overrides,
+    )
+
+
+def test_scores_listing_serves_each_protocols_newest_computed_grade(fx, api_client):
+    persist_score_document(
+        fx.session, _computed(fx.protocol.id, 40.0, computed_at=datetime.now(timezone.utc) - timedelta(hours=1))
+    )
+    persist_score_document(fx.session, _computed(fx.protocol.id, 81.5))
+    fx.session.commit()
+
+    response = api_client.get("/api/scores")
+    assert response.status_code == 200
+    mine = [row for row in response.json() if row["company"] == fx.protocol.name]
+    assert len(mine) == 1
+    assert mine[0]["grade_lambda"] == 81.5
+    assert mine[0]["confidence_pct"] == 75.0
+    assert mine[0]["model_version"] == MODEL_VERSION
+    assert "findings" not in mine[0]
+
+
+def test_scores_listing_drops_a_protocol_whose_newest_grade_is_not_determined(fx, api_client):
+    """A withheld grade lands as not_determined; the listing must not fall back to the older computed one."""
+    persist_score_document(
+        fx.session, _computed(fx.protocol.id, 70.0, computed_at=datetime.now(timezone.utc) - timedelta(hours=1))
+    )
+    persist_score_document(fx.session, _document(fx.protocol.id))
+    fx.session.commit()
+
+    names = [row["company"] for row in api_client.get("/api/scores").json()]
+    assert fx.protocol.name not in names
+
+
+def test_scores_listing_is_ordered_best_first(fx, api_client, db_session):
+    other = Protocol(name=f"scoreint-{uuid.uuid4().hex[:8]}")
+    db_session.add(other)
+    db_session.commit()
+    try:
+        persist_score_document(fx.session, _computed(fx.protocol.id, 30.0))
+        persist_score_document(fx.session, _computed(other.id, 90.0))
+        fx.session.commit()
+
+        names = [row["company"] for row in api_client.get("/api/scores").json()]
+        assert names.index(other.name) < names.index(fx.protocol.name)
+    finally:
+        db_session.query(ProtocolScore).filter_by(protocol_id=other.id).delete()
+        db_session.query(Protocol).filter_by(id=other.id).delete()
+        db_session.commit()
 
 
 def test_score_endpoint_reassembles_a_spilled_document(fx, api_client, monkeypatch):

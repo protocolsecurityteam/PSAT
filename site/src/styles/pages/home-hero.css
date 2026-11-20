@@ -4,8 +4,7 @@
   --bone-faint: rgba(244, 237, 225, 0.52);
   --void-deep: #03050a;
   --void-warm: #1a2030;
-  --coral: #ff6b6b;
-  --coral-glow: rgba(255, 107, 107, 0.55);
+  --sky: #8fd3ff;
   --line-soft: rgba(244, 237, 225, 0.12);
   --line-strong: rgba(244, 237, 225, 0.24);
 
@@ -17,22 +16,6 @@
   scroll-margin-top: 52px;
   color: var(--bone);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
-}
-
-/* `isolation: isolate` on the section keeps this negative z-index behind
-   content but above the body background. */
-.home-protocol-section::before {
-  content: "";
-  position: absolute;
-  inset: 0 calc(50% - 50vw);
-  background: linear-gradient(
-    180deg,
-    var(--void-deep) 0,
-    #0b0f18 70px,
-    var(--void-warm) 180px,
-    #232a3c 360px
-  );
-  z-index: -1;
 }
 
 .home-protocol-header {
@@ -87,8 +70,8 @@
 }
 .home-protocol-search input:focus {
   outline: none;
-  border-color: var(--coral);
-  box-shadow: 0 0 0 1px var(--coral), 0 0 22px rgba(255, 107, 107, 0.22);
+  border-color: var(--sky);
+  box-shadow: 0 0 0 1px var(--sky), 0 0 22px rgba(143, 211, 255, 0.22);
 }
 
 .home-protocol-list {
@@ -120,8 +103,8 @@
 }
 
 .home-protocol-row:hover {
-  background: rgba(255, 107, 107, 0.06);
-  border-bottom-color: rgba(255, 107, 107, 0.55);
+  background: rgba(143, 211, 255, 0.06);
+  border-bottom-color: rgba(143, 211, 255, 0.55);
   padding-left: 36px;
 }
 
@@ -153,7 +136,7 @@
 }
 
 .home-protocol-row:hover .home-protocol-row-arrow {
-  color: var(--coral);
+  color: var(--sky);
   transform: translateX(4px);
 }
 

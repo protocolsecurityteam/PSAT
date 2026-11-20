@@ -14,7 +14,7 @@
 
 import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import App from "./App.jsx";
 import { setFetchHandler } from "./test/fetchMock.js";
@@ -74,6 +74,19 @@ describe("App router smoke tests", () => {
     render(<App />);
     expect(await screen.findByText(/Detect every/i)).toBeInTheDocument();
     expect(document.querySelector(".ph-title")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Know who can move the money/i })).toBeInTheDocument();
+    expect(document.querySelector(".ms-grid")).toBeNull();
+    expectNoCrash();
+  });
+
+  it("renders the score carousel on the home page when grades exist", async () => {
+    setFetchHandler(/^\/api\/scores$/, () => [
+      { company: "etherfi", model_version: "1.4.1-provisional", computed_at: null, grade_lambda: 72.5, confidence_pct: 70 },
+    ]);
+    navigateTo("/");
+    render(<App />);
+    const track = await screen.findByRole("list", { name: /Protocol grades/i });
+    expect(within(track).getByRole("button", { name: /etherfi/i })).toHaveTextContent("B+");
     expectNoCrash();
   });
 
@@ -222,6 +235,9 @@ describe("App router smoke tests", () => {
     };
     setFetchHandler((url) => url.pathname === "/api/company/multichain", () => MULTICHAIN_COMPANY);
     setFetchHandler((url) => url.pathname === "/api/company/multichain/audit_coverage", () => ({ coverage: [] }));
+    // The lazy chunk takes ~1.6s to import cold, past waitFor's 1s default;
+    // load it first so the waits below only cover rendering.
+    await import("./surface/ProtocolSurface.jsx");
     navigateTo("/company/multichain/surface?chain=base");
     render(<App />);
     // The filter panel starts collapsed; the pill itself wears the deep-linked

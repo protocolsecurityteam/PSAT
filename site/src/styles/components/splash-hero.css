@@ -4,107 +4,55 @@
   --bone: #f4ede1;
   --bone-mute: rgba(244, 237, 225, 0.78);
   --bone-faint: rgba(244, 237, 225, 0.46);
-  --coral: #ff6b6b;
-  --coral-glow: rgba(255, 107, 107, 0.55);
   --lime: #c5ff3d;
   --lime-glow: rgba(197, 255, 61, 0.55);
+  --sky: #8fd3ff;
+  --sky-glow: rgba(143, 211, 255, 0.42);
+  --ph-gray: #1c1d21;
+  /* Four rows per viewport height. */
+  --ph-cell: 25vh;
 
   position: relative;
   isolation: isolate;
   overflow: hidden;
   width: 100%;
   min-height: 100vh;
-  background: var(--void-deep);
+  background: var(--ph-gray);
   color: var(--bone);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   display: flex;
   flex-direction: column;
 }
 
-.ph .fractal-stage {
+/* Checkerboard of the two tiles. A diagonal shift of one cell maps the
+   pattern onto itself, so drifting up-right by one cell per loop wraps
+   invisibly. */
+.ph-tiles {
   position: absolute;
-  inset: 0;
+  top: calc(var(--ph-cell) * -2);
+  left: calc(var(--ph-cell) * -2);
   z-index: 0;
-  width: 100%;
-  height: 100%;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  aspect-ratio: auto;
-  overflow: hidden;
-  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(28, var(--ph-cell));
+  grid-auto-rows: var(--ph-cell);
+  pointer-events: none;
+  will-change: transform;
+  animation: ph-drift 14s linear infinite;
 }
-
-.ms-stage {
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+.ph-tile {
+  display: grid;
+  place-items: center;
 }
-.ms-grid {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  cursor: crosshair;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 38%, transparent 72%);
-          mask-image: linear-gradient(180deg, #000 0%, #000 38%, transparent 72%);
-}
-.ms-c {
-  display: inline-block;
-  text-align: center;
-  font-size: 17px;
-  font-weight: 500;
-  font-feature-settings: "tnum" 1;
-  transition: color 0.32s ease, text-shadow 0.32s ease;
+.ph-tile img {
+  width: 36%;
+  height: 36%;
+  object-fit: contain;
+  opacity: 0.11;
   user-select: none;
 }
-.ms-c.covered { color: rgba(244, 237, 225, 0.30); }
-.ms-c.empty   { color: rgba(244, 237, 225, 0.12); }
-.ms-c.num     { font-weight: 600; }
-.ms-c.num.n1  { color: #5db3ff; text-shadow: 0 0 5px rgba(93, 179, 255, 0.4); }
-.ms-c.num.n2  { color: #7eed7e; text-shadow: 0 0 5px rgba(126, 237, 126, 0.4); }
-.ms-c.num.n3  { color: #ff7a7a; text-shadow: 0 0 5px rgba(255, 122, 122, 0.4); }
-.ms-c.num.n4  { color: #b794ff; text-shadow: 0 0 5px rgba(183, 148, 255, 0.4); }
-.ms-c.num.n5  { color: #ffaa55; text-shadow: 0 0 5px rgba(255, 170, 85, 0.4); }
-.ms-c.num.n6  { color: #ff6bb4; text-shadow: 0 0 5px rgba(255, 107, 180, 0.4); }
-.ms-c.num.n7  { color: #f4ede1; text-shadow: 0 0 5px rgba(244, 237, 225, 0.4); }
-.ms-c.num.n8  { color: #ff3030; text-shadow: 0 0 5px rgba(255, 48, 48, 0.5); }
-.ms-c.flag {
-  color: #ff5c5c;
-  font-weight: 700;
-  text-shadow: 0 0 6px rgba(255, 92, 92, 0.7), 0 0 14px rgba(255, 92, 92, 0.3);
-}
-.ms-c.mine-revealed {
-  color: #ff5c5c;
-  font-weight: 700;
-  text-shadow: 0 0 8px rgba(255, 92, 92, 0.7);
-}
-.ms-c.mine-explosion {
-  animation: ms-explode 700ms ease-out;
-}
-@keyframes ms-explode {
-  0%   { color: #fff; text-shadow: 0 0 24px #fff, 0 0 48px #ffae42; transform: scale(1.6); }
-  60%  { color: #ff5c5c; text-shadow: 0 0 16px #ff5c5c; transform: scale(1.1); }
-  100% { transform: scale(1); }
-}
-.ms-c:hover {
-  color: rgba(244, 237, 225, 0.9);
-  text-shadow: 0 0 6px rgba(244, 237, 225, 0.5);
-}
-.ms-c.click-pulse {
-  animation: ms-click-pulse 220ms ease-out;
-}
-@keyframes ms-click-pulse {
-  0%   { color: #ffffff; text-shadow: 0 0 12px rgba(255, 255, 255, 0.9), 0 0 24px rgba(255, 255, 255, 0.45); }
-  100% { /* falls through to base class color */ }
-}
-
-.ph-veil {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background:
-    radial-gradient(55% 60% at 22% 78%, rgba(3, 5, 10, 0.92), transparent 75%),
-    linear-gradient(180deg, rgba(3, 5, 10, 0.4) 0%, transparent 28%, transparent 50%, rgba(3, 5, 10, 0.88) 100%);
+@keyframes ph-drift {
+  from { transform: translate(0, 0); }
+  to { transform: translate(var(--ph-cell), calc(var(--ph-cell) * -1)); }
 }
 
 .ph-content {
@@ -112,12 +60,119 @@
   z-index: 2;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 28px;
-  padding: 36px 56px 48px;
-  max-width: 920px;
+  padding: 96px 56px 48px;
+  max-width: 1320px;
   width: 100%;
-  margin-top: auto;
-  margin-bottom: 14vh;
+  margin: auto;
+  text-align: center;
+}
+
+/* Text and figure are centered as one group. */
+.ph-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(32px, 4vw, 72px);
+  width: 100%;
+}
+.ph-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  min-width: 0;
+}
+/* The figure is a button: poking it gets excited eyes and a heart. */
+.ph-dog {
+  /* Eye positions as fractions of the image; move these when the art changes. */
+  --eye-y: 43.5%;
+  --eye-left-x: 30%;
+  --eye-right-x: 70%;
+  /* Mirrored tilt: left eye counterclockwise, right eye clockwise. */
+  --eye-tilt: 15deg;
+  --heart-green: #4ade80;
+
+  position: relative;
+  flex: 0 0 auto;
+  width: clamp(200px, 24vw, 380px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  /* Lets the eyes and heart size themselves from the figure (cqw). */
+  container-type: inline-size;
+  -webkit-tap-highlight-color: transparent;
+}
+.ph-dog:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: 8px;
+  border-radius: 12px;
+}
+/* A slow sway, pivoting near the chin so it reads as the head moving rather
+   than the picture spinning. */
+.ph-dog-head {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 85%;
+  animation: ph-dog-sway 5s ease-in-out infinite alternate;
+}
+@keyframes ph-dog-sway {
+  from { transform: rotate(-2deg); }
+  to   { transform: rotate(2deg); }
+}
+.ph-figure {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+
+.ph-eye {
+  position: absolute;
+  top: var(--eye-y);
+  transform: translate(-50%, -50%) rotate(var(--eye-rotate, 0deg));
+  /* Monospace: every glyph shares one width, so - and > < hold their weight
+     against O (a serif draws them small and thin). */
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-weight: 600;
+  font-size: 23cqw;
+  line-height: 1;
+  color: var(--sky);
+  text-shadow: 0 0 18px var(--sky-glow);
+  pointer-events: none;
+  user-select: none;
+}
+.ph-eye-l { left: var(--eye-left-x); --eye-rotate: calc(var(--eye-tilt) * -1); }
+.ph-eye-r { left: var(--eye-right-x); --eye-rotate: var(--eye-tilt); }
+
+.ph-heart {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--eye-y) - 30%);
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 18cqw;
+  line-height: 1;
+  color: var(--heart-green);
+  text-shadow: 0 0 20px rgba(74, 222, 128, 0.5);
+  pointer-events: none;
+  animation: ph-heart-float 1400ms ease-out forwards;
+}
+@keyframes ph-heart-float {
+  0%   { opacity: 0; transform: translate(-50%, 0) scale(0.6); }
+  15%  { opacity: 1; transform: translate(-50%, -12%) scale(1.12); }
+  30%  { opacity: 1; transform: translate(-50%, -30%) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--drift, 0px)), -260%) scale(1); }
+}
+@keyframes ph-heart-fade {
+  0%   { opacity: 0; transform: translate(-50%, 0); }
+  25%  { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 0); }
 }
 
 .ph-meta {
@@ -140,8 +195,8 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--coral);
-  box-shadow: 0 0 12px var(--coral-glow), 0 0 24px var(--coral-glow);
+  background: var(--sky);
+  box-shadow: 0 0 12px var(--sky-glow), 0 0 24px var(--sky-glow);
   animation: ph-pulse 2.4s ease-in-out infinite;
   flex-shrink: 0;
 }
@@ -176,8 +231,8 @@
   text-shadow: 0 0 24px rgba(244, 237, 225, 0.25), 0 4px 24px rgba(3, 5, 10, 0.92);
 }
 .ph-title-em-dim {
-  color: #ffe2d4;
-  text-shadow: 0 0 32px rgba(255, 107, 107, 0.42), 0 4px 24px rgba(3, 5, 10, 0.92);
+  color: var(--sky);
+  text-shadow: 0 0 32px var(--sky-glow), 0 4px 24px rgba(3, 5, 10, 0.92);
 }
 
 .ph-sub {
@@ -198,22 +253,14 @@
   font-size: 1.05em;
 }
 
-/* Stronger veil on mobile so the grid doesn't bleed through the title. */
+@media (max-width: 900px) {
+  .ph-main { flex-direction: column-reverse; gap: 24px; }
+  .ph-dog { width: clamp(120px, 34vw, 200px); }
+}
+
 @media (max-width: 720px) {
-  .ph-veil {
-    background: linear-gradient(
-      180deg,
-      transparent 0%,
-      transparent 28%,
-      rgba(3, 5, 10, 0.85) 45%,
-      rgba(3, 5, 10, 0.96) 60%,
-      rgba(3, 5, 10, 0.98) 100%
-    );
-  }
-  .ms-grid {
-    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 28%, transparent 55%);
-            mask-image: linear-gradient(180deg, #000 0%, #000 28%, transparent 55%);
-  }
+  .ph-content { padding: 88px 20px 40px; }
+  .ph-meta { left: 20px; right: 20px; }
 }
 
 @media (max-width: 900px) {
@@ -250,5 +297,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ph-meta-dot { animation: none; }
+  .ph-tiles { animation: none; }
+  .ph-dog-head { animation: none; }
+  .ph-heart { animation-name: ph-heart-fade; }
 }
 

@@ -10,7 +10,7 @@ export default function HamburgerMenu({ onClose, viewMode, companyName, companyT
       <div className="hamburger-backdrop" onClick={onClose} />
       <aside className="hamburger-drawer">
         <div className="hamburger-header">
-          <span className="hamburger-brand">PSAT</span>
+          <span className="hamburger-brand">SNIF</span>
           <button className="hamburger-close" onClick={onClose}>&times;</button>
         </div>
         <nav className="hamburger-nav">

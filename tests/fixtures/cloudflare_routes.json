@@ -49,6 +49,7 @@
   ["GET", "/api/protocols/{protocol_id}/monitoring"],
   ["GET", "/api/protocols/{protocol_id}/subscriptions"],
   ["GET", "/api/protocols/{protocol_id}/tvl"],
+  ["GET", "/api/scores"],
   ["GET", "/api/stats"],
   ["GET", "/api/version"],
   ["GET", "/{full_path:path}"],

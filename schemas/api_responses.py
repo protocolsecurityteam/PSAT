@@ -165,6 +165,16 @@ class CompanyScoreResponse(TypedDict):
     provenance: Any
 
 
+class ScoreSummaryEntry(TypedDict):
+    """One computed grade from ``protocol_scores_latest``; no findings, so the list stays small."""
+
+    company: str
+    model_version: str
+    computed_at: str | None
+    grade_lambda: float
+    confidence_pct: float
+
+
 class AuditReportDict(TypedDict):
     id: int
     url: str

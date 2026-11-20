@@ -42,6 +42,7 @@ PUBLIC_READS = (
     "/api/company/{company_name}/audit_coverage",
     "/api/company/{company_name}/export",
     "/api/company/{company_name}/score",
+    "/api/scores",
     "/api/company/{company_name}/semantic_capabilities",
     "/api/contract/{address}/capabilities",
     "/api/address_labels",

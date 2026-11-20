@@ -20,6 +20,7 @@ from schemas.api_responses import (
     CompanyFunctionsResponse,
     CompanyOverviewResponse,
     CompanyScoreResponse,
+    ScoreSummaryEntry,
 )
 from services.aggregations import CompanyNotFound, build_company_overview
 from services.aggregations.company_overview import (
@@ -443,6 +444,41 @@ def company_score(company_name: str) -> CompanyScoreResponse:
         finding_count=len(payload["findings"] or []),
     )
     return payload
+
+
+@router.get("/api/scores", response_model=None)
+def list_scores() -> list[ScoreSummaryEntry]:
+    """Every protocol whose latest grade is computed, best first.
+
+    Read from the view's columns, never the document, so no spilled body is fetched. ``not_determined`` (withheld
+    included) is left out rather than shown as a zero.
+    """
+    from db.models import ProtocolScoreLatest
+    from utils.scoring_status import GRADE_STATE_COMPUTED
+
+    with deps.SessionLocal() as session:
+        rows = session.execute(
+            select(
+                Protocol.name,
+                ProtocolScoreLatest.model_version,
+                ProtocolScoreLatest.computed_at,
+                ProtocolScoreLatest.grade_lambda,
+                ProtocolScoreLatest.confidence_pct,
+            )
+            .join(Protocol, Protocol.id == ProtocolScoreLatest.protocol_id)
+            .where(ProtocolScoreLatest.grade_state == GRADE_STATE_COMPUTED)
+            .order_by(ProtocolScoreLatest.grade_lambda.desc(), func.lower(Protocol.name))
+        ).all()
+    return [
+        {
+            "company": name,
+            "model_version": model_version,
+            "computed_at": computed_at.isoformat() if computed_at else None,
+            "grade_lambda": float(grade_lambda),
+            "confidence_pct": float(confidence_pct),
+        }
+        for name, model_version, computed_at, grade_lambda, confidence_pct in rows
+    ]
 
 
 @router.get("/api/company/{company_name}/summary", response_model=None)

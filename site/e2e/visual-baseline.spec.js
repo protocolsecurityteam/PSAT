@@ -64,6 +64,15 @@ const COMPANY_ETHERFI = {
   all_addresses: [],
 };
 
+const SCORES = [
+  { company: "lido", model_version: "1.4.1-provisional", computed_at: null, grade_lambda: 91.2, confidence_pct: 82 },
+  { company: "etherfi", model_version: "1.4.1-provisional", computed_at: null, grade_lambda: 74.0, confidence_pct: 70 },
+  { company: "aave", model_version: "1.4.1-provisional", computed_at: null, grade_lambda: 58.5, confidence_pct: 64 },
+  { company: "pendle", model_version: "1.4.1-provisional", computed_at: null, grade_lambda: 44.0, confidence_pct: 55 },
+  { company: "morpho", model_version: "1.4.1-provisional", computed_at: null, grade_lambda: 21.3, confidence_pct: 48 },
+  { company: "ethena", model_version: "1.4.1-provisional", computed_at: null, grade_lambda: 66.1, confidence_pct: 61 },
+];
+
 const COVERAGE = {
   audit_count: 0,
   coverage: [
@@ -125,6 +134,9 @@ async function setupPage(page) {
   await page.route(matchApi(/^\/api\/company\/[^/]+$/), (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(COMPANY_ETHERFI) }),
   );
+  await page.route(matchApi("/api/scores"), (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SCORES) }),
+  );
   await page.route(matchApi("/api/jobs"), (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
   );
@@ -168,6 +180,14 @@ test.describe("visual baselines", () => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.locator(".ph-title").waitFor({ state: "visible" });
     await expect(page).toHaveScreenshot("home.png", SCREENSHOT_OPTS);
+  });
+
+  test("home about + score carousel", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1400 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.locator(".home-score-card").first().waitFor({ state: "visible" });
+    await page.evaluate(() => document.querySelector("#about").scrollIntoView({ block: "start" }));
+    await expect(page).toHaveScreenshot("home-sections.png", SCREENSHOT_OPTS);
   });
 
   test("company overview", async ({ page }) => {

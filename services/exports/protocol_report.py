@@ -482,7 +482,7 @@ def report_sections(report: dict[str, Any]) -> list[Section]:
 
 
 def _title(report: dict[str, Any]) -> str:
-    return _clean(f"{(report.get('protocol') or {}).get('name') or 'Protocol'} — PSAT security report")
+    return _clean(f"{(report.get('protocol') or {}).get('name') or 'Protocol'} — SNIF security report")
 
 
 def render_json(report: dict[str, Any]) -> bytes:
@@ -565,7 +565,7 @@ def render_pdf(report: dict[str, Any]) -> bytes:
         topMargin=12 * mm,
         bottomMargin=12 * mm,
         title=ascii_safe(_title(report)),
-        author="PSAT",
+        author="SNIF",
     )
     story: list[Any] = [Paragraph(ascii_safe(_title(report)), styles["Title"])]
     grid = TableStyle(
@@ -617,7 +617,7 @@ def render_docx(report: dict[str, Any]) -> bytes:
     for margin in ("left_margin", "right_margin", "top_margin", "bottom_margin"):
         setattr(page, margin, Mm(12))
     document.core_properties.title = _title(report)
-    document.core_properties.author = "PSAT"
+    document.core_properties.author = "SNIF"
     document.add_heading(_title(report), level=0)
 
     def add_table(rows: list[list[str]], *, header_row: bool, header_col: bool, size: float) -> None:
@@ -655,4 +655,4 @@ def render_report(report: dict[str, Any], fmt: str) -> bytes:
 
 def export_filename(company: str, fmt: str, generated_at: datetime) -> str:
     slug = re.sub(r"[^A-Za-z0-9]+", "-", company).strip("-").lower() or "protocol"
-    return f"psat-{slug}-{generated_at.strftime('%Y%m%dT%H%M%SZ')}.{fmt}"
+    return f"snif-{slug}-{generated_at.strftime('%Y%m%dT%H%M%SZ')}.{fmt}"

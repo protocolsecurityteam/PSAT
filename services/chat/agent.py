@@ -32,7 +32,7 @@ class AgentContext:
 def _system_prompt(session, ctx: AgentContext) -> str:
     """Selected-contract metadata is injected up front so common questions need no tool round-trip."""
     parts = [
-        f"You are an on-chain protocol auditor's assistant inside the PSAT app, looking at '{ctx.company}'.",
+        f"You are an on-chain protocol auditor's assistant inside the SNIF app, looking at '{ctx.company}'.",
         (
             "Use the available tools to answer — they read directly from "
             "analyzed protocol data. Quote contract addresses verbatim (0x...) "

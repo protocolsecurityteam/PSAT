@@ -202,7 +202,7 @@ def test_docx_is_readable():
 
 
 def test_filename_is_slugged_and_stamped():
-    assert export_filename("Lido / stETH", "pdf", GENERATED) == "psat-lido-steth-20261013T120000Z.pdf"
+    assert export_filename("Lido / stETH", "pdf", GENERATED) == "snif-lido-steth-20261013T120000Z.pdf"
 
 
 def _section(report, title):
@@ -237,7 +237,7 @@ def test_route_serves_each_format_as_attachment(client, fmt, media_type, magic):
     response = client.get("/api/company/Example/export", params={"format": fmt})
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith(media_type)
-    assert response.headers["content-disposition"].startswith('attachment; filename="psat-example-')
+    assert response.headers["content-disposition"].startswith('attachment; filename="snif-example-')
     assert response.headers["content-disposition"].endswith(f'.{fmt}"')
     assert response.content.startswith(magic)
 
