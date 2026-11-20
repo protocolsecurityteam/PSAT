@@ -156,15 +156,55 @@ def _multisig_threshold(details: dict[str, Any]) -> str:
     return f"{threshold} of {len(owners)}"
 
 
+# The overview half of a report can come from a prepared snapshot; these sections never do.
+OVERVIEW_SECTIONS = ("contracts", "principals", "ownership_hierarchy", "fund_flows", "tvl", "member_analysis")
+READ_AT_EXPORT = ("score", "audit_coverage")
+
+
 def _source_text(source: dict[str, Any] | None) -> str:
     kind = (source or {}).get("kind")
     prepared_at = (source or {}).get("prepared_at")
     if kind == "live":
-        return "Built from the database when this file was generated"
+        return "Every section read from the database when this file was generated"
     if kind in ("prepared", "prepared-stale") and prepared_at:
         stale = " (newer data was still being prepared)" if kind == "prepared-stale" else ""
-        return f"Prepared snapshot of {prepared_at}{stale}"
+        return (
+            f"Contracts, principals and TVL: prepared snapshot of {prepared_at}{stale}. "
+            "Score and audit coverage: read when this file was generated"
+        )
     return NOT_DETERMINED
+
+
+def _holdings(contract: dict[str, Any]) -> str:
+    """A contract's USD holdings with the page's qualifiers: unpriced assets make the total a lower bound."""
+    total = contract.get("total_usd")
+    if not _is_number(total):
+        return NOT_DETERMINED
+    coverage = contract.get("holdings_coverage")
+    if not isinstance(coverage, dict):
+        coverage = {}
+    unvalued = coverage.get("unvalued_rows")
+    lower_bound = isinstance(unvalued, (int, float)) and not isinstance(unvalued, bool) and unvalued > 0
+    notes = []
+    if lower_bound:
+        notes.append("some assets unpriced")
+    if coverage.get("state") == "may_be_incomplete":
+        notes.append("holdings may be incomplete")
+    text = ("≥ " if lower_bound else "") + _usd(total)
+    return f"{text} ({'; '.join(notes)})" if notes else text
+
+
+def _tvl(summary: dict[str, Any]) -> str:
+    """Observed TVL with the page's partial-coverage marks; only a proven ``False`` drops a mark."""
+    total = summary.get("tvl_usd")
+    if not _is_number(total):
+        return NOT_DETERMINED
+    notes = []
+    if summary.get("tvl_holdings_partial") is not False:
+        notes.append("coverage partial/unknown")
+    if summary.get("tvl_valuation_partial") is not False:
+        notes.append("valuation partial/unknown")
+    return f"{_usd(total)} ({'; '.join(notes)})" if notes else _usd(total)
 
 
 def _summary(
@@ -200,6 +240,9 @@ def _summary(
         "audit_report_count": (audit_coverage or {}).get("audit_count"),
         "contracts_with_audit_coverage": len(covered) if audit_coverage is not None else None,
         "tvl_usd": tvl.get("total_usd"),
+        "tvl_holdings_partial": tvl.get("holdings_partial"),
+        "tvl_valuation_partial": tvl.get("valuation_partial"),
+        "tvl_holdings_observed_at": tvl.get("holdings_observed_at"),
         "defillama_tvl_usd": tvl.get("defillama_tvl"),
         "grade_state": (score or {}).get("grade_state"),
         "score_finding_count": len((score or {}).get("findings") or []) if score else None,
@@ -223,7 +266,9 @@ def build_report(
     report = {
         "export_version": EXPORT_VERSION,
         "generated_at": generated_at.isoformat(),
-        "source": source,
+        "source": {**source, "applies_to": list(OVERVIEW_SECTIONS), "read_at_export": list(READ_AT_EXPORT)}
+        if source
+        else None,
         "protocol": {"name": company, "protocol_id": overview.get("protocol_id")},
         "summary": _summary(overview, score, audit_coverage),
         "score_status": score_status,
@@ -335,7 +380,7 @@ def _contracts_section(report: dict[str, Any]) -> Section:
                 _text(c.get("upgrade_count")),
                 _text(c.get("last_upgrade_timestamp")),
                 _list(c.get("capabilities")),
-                _usd(c.get("total_usd")),
+                _holdings(c),
                 _text(audits),
             ]
         )
@@ -452,7 +497,8 @@ def _summary_section(report: dict[str, Any]) -> Section:
         ("EOA principals", _text(s.get("eoa_principal_count"))),
         ("Audit reports on file", _text(s.get("audit_report_count"))),
         ("Contracts with audit coverage", _text(s.get("contracts_with_audit_coverage"))),
-        ("TVL (observed holdings)", _usd(s.get("tvl_usd"))),
+        ("TVL (observed holdings)", _tvl(s)),
+        ("Holdings observed at", _text(s.get("tvl_holdings_observed_at")) if _is_number(s.get("tvl_usd")) else ""),
         ("TVL (DefiLlama)", _usd(s.get("defillama_tvl_usd"))),
     ]
     return Section("Summary", pairs=pairs)
@@ -468,12 +514,57 @@ def _cleaned(section: Section) -> Section:
     )
 
 
+def _field(row: dict[str, Any], key: str) -> str:
+    """A free-form score row: an absent key doesn't apply to this kind of row; a null one is unknown."""
+    if key not in row:
+        return NOT_APPLICABLE
+    value = row[key]
+    return _list(value) if isinstance(value, (list, tuple)) else _text(value)
+
+
+def _score_rows_section(
+    report: dict[str, Any], key: str, title: str, columns: list[tuple[str, str]], empty: str
+) -> Section:
+    score = report.get("score")
+    if not score:
+        return Section(title, note="No score document, so nothing to list.")
+    rows = [[_field(row, field) for field, _ in columns] for row in score.get(key) or [] if isinstance(row, dict)]
+    return Section(title, columns=[label for _, label in columns], rows=rows, note=None if rows else empty)
+
+
+def _protections_section(report: dict[str, Any]) -> Section:
+    columns = [
+        ("capability", "Capability"),
+        ("entity", "Entity"),
+        ("function", "Function"),
+        ("state", "State"),
+        ("fact", "Fact"),
+        ("conditional_on", "Conditional on"),
+        ("re_enablable_by", "Re-enablable by"),
+    ]
+    return _score_rows_section(report, "earned_negatives", "Protections", columns, "No protections credited.")
+
+
+def _warnings_section(report: dict[str, Any]) -> Section:
+    columns = [
+        ("kind", "Kind"),
+        ("capability", "Capability"),
+        ("entity", "Entity"),
+        ("function", "Function"),
+        ("principal", "Principal"),
+        ("note", "Note"),
+    ]
+    return _score_rows_section(report, "warnings", "Score warnings", columns, "No warnings.")
+
+
 def report_sections(report: dict[str, Any]) -> list[Section]:
     """The readable sections every non-JSON format renders, with unwritable characters already removed."""
     sections = [
         _summary_section(report),
         _score_section(report),
         _findings_section(report),
+        _protections_section(report),
+        _warnings_section(report),
         _contracts_section(report),
         _principals_section(report),
         _audits_section(report),
@@ -543,18 +634,32 @@ def render_pdf(report: dict[str, Any]) -> bytes:
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.lib.units import mm
+    from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     styles = getSampleStyleSheet()
     cell = styles["BodyText"].clone("cell", fontSize=_PDF_FONT_SIZE, leading=8)
     head = cell.clone("head", fontName="Helvetica-Bold")
-    # The built-in Helvetica is WinAnsi-encoded: no λ glyph.
-    ascii_safe = lambda s: escape(s.replace("λ", "lambda"))  # noqa: E731
+    # The built-in Helvetica is WinAnsi-encoded: no λ or ≥ glyph.
+    ascii_safe = lambda s: escape(s.replace("λ", "lambda").replace("≥", ">="))  # noqa: E731
 
     def clipped(text: str, width: float) -> str:
-        # Generous per-character estimate, so a clipped cell always fits; JSON, CSV and DOCX keep the full text.
-        limit = max(1, int((width - 6) / (_PDF_FONT_SIZE * 0.45))) * _PDF_CELL_MAX_LINES
-        return text if len(text) <= limit else text[: limit - 1] + "…"
+        """Cut ``text`` so its cell can't outgrow a page; JSON, CSV and DOCX keep the full text.
+
+        Measured with the font's own glyph widths. Word wrap wastes the end of a line, but any two consecutive lines
+        together hold more than one line's width, so text of N widths never wraps to more than 2N + 1 lines: budgeting
+        half the line cap bounds the cell whatever the text.
+        """
+        budget = max(width - 6, 1) * _PDF_CELL_MAX_LINES / 2
+        if stringWidth(text, "Helvetica", _PDF_FONT_SIZE) <= budget:
+            return text
+        budget -= stringWidth("…", "Helvetica", _PDF_FONT_SIZE)
+        used = 0.0
+        for index, char in enumerate(text):
+            used += stringWidth(char, "Helvetica", _PDF_FONT_SIZE)
+            if used > budget:
+                return text[:index] + "…"
+        return text
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(

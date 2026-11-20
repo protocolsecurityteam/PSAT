@@ -175,6 +175,8 @@ def test_csv_has_one_block_per_section():
         "# Summary",
         "# Score",
         "# Score deductions",
+        "# Protections",
+        "# Score warnings",
         "# Contracts",
         "# Privileged principals",
         "# Audit coverage",
@@ -297,7 +299,10 @@ def test_prepared_mode_exports_the_prepared_snapshot_without_building(prepared_c
     }
     monkeypatch.setattr(company, "prepared_section", lambda _s, _n, section="overview": sections[section])
     body = prepared_client.get("/api/company/Example/export").json()
-    assert body["source"] == {"kind": "prepared-stale", "prepared_at": prepared_at.isoformat()}
+    assert body["source"]["kind"] == "prepared-stale"
+    assert body["source"]["prepared_at"] == prepared_at.isoformat()
+    assert "contracts" in body["source"]["applies_to"]
+    assert body["source"]["read_at_export"] == ["score", "audit_coverage"]
     assert body["summary"]["tvl_usd"] == 99.0
     assert body["summary"]["contract_count"] == 2
 
@@ -370,7 +375,9 @@ def test_data_source_is_stated():
         generated_at=GENERATED,
         source={"kind": "prepared", "prepared_at": "2026-10-12T09:30:00+00:00"},
     )
-    assert dict(_section(live, "Summary").pairs)["Data source"] == "Prepared snapshot of 2026-10-12T09:30:00+00:00"
+    stated = dict(_section(live, "Summary").pairs)["Data source"]
+    assert "prepared snapshot of 2026-10-12T09:30:00+00:00" in stated
+    assert "Score and audit coverage: read when this file was generated" in stated
     assert dict(_section(_report(), "Summary").pairs)["Data source"] == NOT_DETERMINED
 
 
@@ -462,3 +469,94 @@ def test_csv_omits_the_header_of_a_section_with_no_rows_to_show():
     rows = list(csv.reader(io.StringIO(render_report(_report(coverage=None), "csv").decode("utf-8-sig"))))
     at = rows.index(["# Audit coverage"])
     assert rows[at + 1] == ["Audit coverage could not be loaded when this export was generated."]
+
+
+def _oversized(field, value):
+    contract = {"address": "0x" + "9" * 40, "name": "Big", "chain": "ethereum", field: value}
+    return _report(overview=dict(OVERVIEW, contracts=[*OVERVIEW["contracts"], contract]))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        # A narrow column with ~100 short entries: the shape reported as LayoutError.
+        ("capabilities", [f"capability-{i}" for i in range(100)]),
+        ("capabilities", [f"cap{i}" for i in range(400)]),
+        ("role", "w" * 6000),
+        ("role", "W" * 6000),
+        ("role", "@" * 6000),
+        ("role", "mm " * 3000),
+        ("owner", "MMMMMMMMMMM " * 800),
+    ],
+    ids=["100-capabilities", "400-capabilities", "lowercase", "uppercase", "widest-glyph", "short-words", "wide-words"],
+)
+def test_an_oversized_cell_in_a_narrow_column_still_renders_a_pdf(field, value):
+    from pypdf import PdfReader
+
+    report = _oversized(field, value)
+    content = render_report(report, "pdf")
+    assert "…" in "".join(page.extract_text() for page in PdfReader(io.BytesIO(content)).pages)
+    for fmt in ("csv", "docx"):
+        render_report(report, fmt)
+
+
+def test_holdings_and_tvl_carry_the_pages_partial_coverage_qualifiers():
+    contracts = [
+        {"name": "Priced", "total_usd": 10.0, "holdings_coverage": {"unvalued_rows": 0, "state": "not_determined"}},
+        {"name": "Unpriced", "total_usd": 10.0, "holdings_coverage": {"unvalued_rows": 2, "state": "not_determined"}},
+        {"name": "Capped", "total_usd": 10.0, "holdings_coverage": {"unvalued_rows": 0, "state": "may_be_incomplete"}},
+    ]
+    tvl = {
+        "total_usd": 20.0,
+        "holdings_partial": None,
+        "valuation_partial": False,
+        "holdings_observed_at": "2026-11-01",
+    }
+    report = _report(overview=dict(OVERVIEW, contracts=contracts, tvl=tvl))
+    holdings = {row[0]: row[13] for row in _section(report, "Contracts").rows}
+    assert holdings == {
+        "Priced": "$10.00",
+        "Unpriced": "≥ $10.00 (some assets unpriced)",
+        "Capped": "$10.00 (holdings may be incomplete)",
+    }
+    pairs = dict(_section(report, "Summary").pairs)
+    assert pairs["TVL (observed holdings)"] == "$20.00 (coverage partial/unknown)"
+    assert pairs["Holdings observed at"] == "2026-11-01"
+    proven = dict(tvl, holdings_partial=False)
+    pairs = dict(_section(_report(overview=dict(OVERVIEW, tvl=proven)), "Summary").pairs)
+    assert pairs["TVL (observed holdings)"] == "$20.00"
+    from pypdf import PdfReader
+
+    pdf = render_report(report, "pdf")
+    assert ">= $10.00" in "".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages)
+
+
+def test_score_warnings_and_protections_reach_every_readable_format():
+    score = dict(
+        SCORE,
+        warnings=[{"kind": "claim_type_not_scored", "capability": "value_router", "entity": "e1", "note": "unscored"}],
+        earned_negatives=[
+            {"capability": "flow.out", "entity": "e2", "function": "cancel", "state": "uncharged", "fact": None}
+        ],
+    )
+    report = _report(score=score)
+    warning = _section(report, "Score warnings").rows[0]
+    assert warning[0] == "claim_type_not_scored"
+    assert warning[3] == ""  # this warning names no function
+    protection = _section(report, "Protections").rows[0]
+    assert protection[:4] == ["flow.out", "e2", "cancel", "uncharged"]
+    assert protection[4] == NOT_DETERMINED  # present but null: unknown, not inapplicable
+    text = render_report(report, "csv").decode("utf-8-sig")
+    assert "claim_type_not_scored" in text and "cancel" in text
+    from docx import Document
+
+    document = Document(io.BytesIO(render_report(report, "docx")))
+    cells = {c.text for t in document.tables for r in t.rows for c in r.cells}
+    assert "claim_type_not_scored" in cells and "uncharged" in cells
+
+
+def test_without_a_score_the_warning_and_protection_sections_say_so():
+    report = _report(score=None, score_status="not_scored")
+    for title in ("Score warnings", "Protections"):
+        section = _section(report, title)
+        assert not section.rows and "No score document" in (section.note or "")
