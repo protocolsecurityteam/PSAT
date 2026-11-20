@@ -174,8 +174,10 @@ test.describe("visual baselines", () => {
   test("company overview", async ({ page }) => {
     await page.goto("/company/etherfi", { waitUntil: "domcontentloaded" });
     await page.locator(".company-hero-title").waitFor({ state: "visible" });
-    // Wait for the score band to settle.
-    await page.waitForTimeout(400);
+    // The embedded surface is lazy: without this the first stable frame is its Suspense fallback.
+    await page.locator(".company-surface-embed .ps-surface").waitFor({ state: "visible" });
+    // Score band settle plus ELK + React Flow first layout (~500ms).
+    await page.waitForTimeout(800);
     await expect(page).toHaveScreenshot("company-overview.png", SCREENSHOT_OPTS);
   });
 
