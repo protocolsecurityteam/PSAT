@@ -31,8 +31,27 @@
   gap: 14px;
 }
 
-.plan-art {
+/* The artwork is drawn from these steps only, so it stays in the site's palette. */
+.plan-art-tile {
+  --art-0: var(--bg);
+  --art-1: #334155;
+  --art-2: #475569;
+  --art-3: var(--status-mute);
+  --art-4: var(--muted);
+  --art-accent: var(--teal);
   flex: none;
+  padding: 6px;
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  background: var(--bg);
+  line-height: 0;
+}
+
+/* Scan lines one art-pixel apart (72px art / 24 rows) mark the paid tier's tile. */
+.plan-art-tile-pro {
+  background:
+    repeating-linear-gradient(180deg, transparent 0 2px, rgba(45, 212, 191, 0.06) 2px 3px),
+    var(--bg);
 }
 
 .plan-card-header h2 {
@@ -71,6 +90,13 @@
 }
 
 .plan-action {
-  align-self: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
   margin-top: auto;
+}
+
+.plan-action-note {
+  font-size: 13px;
 }

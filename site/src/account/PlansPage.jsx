@@ -16,6 +16,7 @@ export function formatPrice(plan) {
 
 function PlanCard({ plan, current }) {
   const headingId = `plan-${plan.id}-name`;
+  const noteId = `plan-${plan.id}-buy-note`;
   return (
     <section className={`panel plan-card${current ? " plan-card-current" : ""}`} aria-labelledby={headingId}>
       <header className="plan-card-header">
@@ -28,8 +29,12 @@ function PlanCard({ plan, current }) {
       <ul className="plan-features">
         {plan.features.map((feature) => <li key={feature}>{feature}</li>)}
       </ul>
-      {plan.coming_soon && !current && (
-        <button type="button" className="ghost plan-action" disabled>Coming soon</button>
+      {plan.price_cents > 0 && !current && (
+        <div className="plan-action">
+          {/* There is no purchase route yet, so Buy stays disabled even for a plan that is no longer coming soon. */}
+          <button type="button" className="btn" disabled aria-disabled="true" aria-describedby={noteId}>Buy</button>
+          <span id={noteId} className="muted plan-action-note">{plan.coming_soon ? "Coming soon" : "Not available yet"}</span>
+        </div>
       )}
     </section>
   );

@@ -1,67 +1,76 @@
-// Original 24×24 pixel art for the plan cards. Each row is one line of pixels; "." is transparent and every other
-// character is a palette key.
+// Original 24×24 pixel art for the plan cards, drawn in the site's own slate-and-teal palette (see .plan-art in
+// plans.css). Each row is one line of pixels: "." is transparent, digits 0–4 are slate steps from darkest to lightest,
+// and "a" is the teal accent.
+
+const PALETTE = {
+  0: "var(--art-0)",
+  1: "var(--art-1)",
+  2: "var(--art-2)",
+  3: "var(--art-3)",
+  4: "var(--art-4)",
+  a: "var(--art-accent)",
+};
 
 const PUG = {
   label: "Pixel art of a pug",
-  palette: { f: "#c99a62", F: "#e3bb84", w: "#a87a48", k: "#3d3029", K: "#0f0b09", e: "#f4efe6", n: "#0f0b09", p: "#d9737a" },
+  palette: PALETTE,
   rows: [
     "........................",
     "........................",
-    "...kkk............kkk...",
-    "..kkkkkffffffffffkkkkk..",
-    "..kkkkfFFFFFFFFFFfkkkk..",
-    "..kkkfFFwwFFFFwwFFfkkk..",
-    "..kk.fFFFwwwwwwFFFf.kk..",
-    "....ffFwwFFFFFFwwFff....",
-    "...fffFFFFwwwwFFFFfff...",
-    "...ffkkkFFFFFFFFkkkff...",
-    "..ffkKKKkFFFFFFkKKKkff..",
-    "..fkKKeKKkFwwFkKKeKKkf..",
-    "..fkKKKKKkwkkwkKKKKKkf..",
-    "..fkkKKKkkkkkkkkKKKkkf..",
-    "..ffkkkkkknnnnkkkkkkff..",
-    "..fFwkkkkknnnnkkkkkwFf..",
-    "..fFFwkkkkkkkkkkkkwFFf..",
-    "...fFwwkkkkppkkkkwwFf...",
-    "...ffFwkkkkppkkkkwFff...",
-    "....ffwwkkkkkkkkwwff....",
-    ".....fffwwwwwwwwfff.....",
-    ".......ffffffffff.......",
+    "........................",
+    "......333333333333......",
+    "..11334444444444443311..",
+    ".1113442224444222443111.",
+    ".1113424442222444243111.",
+    "..11344422444422444311..",
+    "...334224444444422433...",
+    "...311144222222441113...",
+    "..33100014444441000133..",
+    "..310a000142241000a013..",
+    "..31000001211210000013..",
+    "..31100011111111000113..",
+    "..33111111000011111133..",
+    "..34111111000011111143..",
+    "..34211111111111111243..",
+    "...341111111111111143...",
+    "...3321111aaaa1111233...",
+    "....332111aaaa111233....",
+    ".....333211aa112333.....",
+    ".......3333..3333.......",
     "........................",
     "........................",
   ],
 };
 
+// The paid tier's dog gets a teal rim light down its right-hand edge and a teal collar; the pug has neither.
 const BLOODHOUND = {
   label: "Pixel art of a bloodhound",
-  palette: {
-    s: "#7e4222", r: "#a65a2c", R: "#cf8448", w: "#b56c38", E: "#b06a3c", D: "#8a4d2c", o: "#2b170f", K: "#140c08", e: "#f4efe6", h: "#8e3f28", n: "#1c1310", l: "#7a3f20", j: "#b8693a", M: "#e0a066",
-  },
+  palette: PALETTE,
   rows: [
     "........................",
-    "..........ssss..........",
-    "........ssssssss........",
-    ".......srrrRRrrrs.......",
-    "......rRRRwwwwRRRr......",
-    ".....rRRRRRRRRRRRRr.....",
-    "....orRwwRRRRRRwwRro....",
-    "...EDorRRRRRRRRRRroDE...",
-    "..EDDDolllRRRRllloDDDE..",
-    "..EDDDoleKRRRRKeloDDDE..",
-    "..EDDDDrKKRRRRKKrDDDDE..",
-    "..EDDDDohhRRRRhhoDDDDE..",
-    "..EDDDDorRRMMRRroDDDDE..",
-    "..EDDDDorRRMMRRroDDDDE..",
-    "..EDDDDDorRMMRroDDDDDE..",
-    "..EDDDDDorRMMRroDDDDDE..",
-    "..EDDDDDorRnnRroDDDDDE..",
-    "..EDDDDDornnnnroDDDDDE..",
-    "..EDDDDDojrrrrjoDDDDDE..",
-    "..EDDDDDljlrrljlDDDDDE..",
-    "...EDDDDrjrllrjrDDDDE...",
-    "...EDDDrrj....jrrDDDE...",
-    "....EDDrr......rrDDE....",
-    ".....EE..........EE.....",
+    "..........222a..........",
+    "........2222222a........",
+    ".......222233222a.......",
+    "......23332222333a......",
+    ".....2333333333333a.....",
+    "....023223333332232a....",
+    "...21023333333333201a...",
+    "..2111011133331110111a..",
+    "..211101a033330a10111a..",
+    "..2111120033330021111a..",
+    "..2111101133331101111a..",
+    "..2111102334433201111a..",
+    "..2111102334433201111a..",
+    "..2111110234432011111a..",
+    "..2111110234432011111a..",
+    "..2111110230032011111a..",
+    "..2111110200002011111a..",
+    "..2111110422224011111a..",
+    "..2111111412214111111a..",
+    "...21111242112421111a...",
+    "...2111aaaaaaaaaa111a...",
+    "....211....aa....11a....",
+    ".....22..........2a.....",
   ],
 };
 
@@ -81,12 +90,12 @@ function runs(rows) {
   return out;
 }
 
-function PixelArt({ art, size, className }) {
+function PixelArt({ art, size }) {
   const width = art.rows[0].length;
   const height = art.rows.length;
   return (
     <svg
-      className={className}
+      className="plan-art"
       role="img"
       aria-label={art.label}
       width={size}
@@ -106,9 +115,14 @@ function PixelArt({ art, size, className }) {
 const ART = { free: PUG, pro: BLOODHOUND };
 
 // Keyed by plan id; the size is a multiple of 24 so every pixel lands on whole screen pixels.
-export default function PlanArt({ planId, size = 72, className = "plan-art" }) {
+export default function PlanArt({ planId, size = 72 }) {
   const art = ART[planId];
-  return art ? <PixelArt art={art} size={size} className={className} /> : null;
+  if (!art) return null;
+  return (
+    <div className={`plan-art-tile plan-art-tile-${planId}`}>
+      <PixelArt art={art} size={size} />
+    </div>
+  );
 }
 
 export const PLAN_ART = ART;

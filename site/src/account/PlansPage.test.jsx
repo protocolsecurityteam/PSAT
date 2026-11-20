@@ -59,25 +59,38 @@ describe("PlansPage", () => {
     window.removeEventListener("psat:auth-required", onAuth);
   });
 
-  it("marks Free as current for a free user and Pro as not purchasable", async () => {
+  it("marks Pug as current for a free user and offers a disabled Buy on Bloodhound", async () => {
     signedInAs("free");
     setFetchHandler("/api/plans", () => PLANS);
     render(<PlansPage />);
     expect(await within(await screen.findByRole("region", { name: "Pug" })).findByText("Current plan")).toBeInTheDocument();
     expect(within(card("Bloodhound")).queryByText("Current plan")).toBeNull();
-    const comingSoon = within(card("Bloodhound")).getByRole("button", { name: "Coming soon" });
-    expect(comingSoon).toBeDisabled();
+    const buy = within(card("Bloodhound")).getByRole("button", { name: "Buy" });
+    expect(buy).toBeDisabled();
+    expect(buy).toHaveAttribute("aria-disabled", "true");
+    expect(buy).toHaveClass("btn");
+    expect(buy).toHaveAccessibleDescription("Coming soon");
+    expect(within(card("Pug")).queryByRole("button")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
     expect(screen.getAllByText("Current plan")).toHaveLength(1);
   });
 
-  it("marks Pro as current for a pro user", async () => {
+  it("shows the disabled Buy to a signed-out visitor too, but never on Pug", async () => {
+    signedOut();
+    setFetchHandler("/api/plans", () => PLANS);
+    render(<PlansPage />);
+    expect(await within(await screen.findByRole("region", { name: "Bloodhound" })).findByRole("button", { name: "Buy" })).toBeDisabled();
+    expect(within(card("Pug")).queryByRole("button")).toBeNull();
+  });
+
+  it("marks Bloodhound as current for a pro user and shows no Buy", async () => {
     signedInAs("pro");
     setFetchHandler("/api/plans", () => PLANS);
     render(<PlansPage />);
     expect(await within(await screen.findByRole("region", { name: "Bloodhound" })).findByText("Current plan")).toBeInTheDocument();
     expect(within(card("Pug")).queryByText("Current plan")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Coming soon" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Buy" })).toBeNull();
+    expect(screen.queryByText("Coming soon")).toBeNull();
   });
 
   it("shows each plan's dog as accessible pixel art", async () => {
@@ -96,14 +109,32 @@ describe("PlansPage", () => {
     expect(screen.getAllByRole("img")).toHaveLength(2);
   });
 
-  it("draws each dog on a full 24×24 grid using only its own palette", () => {
+  it("draws each dog on a full 24×24 grid in at most six site colours", () => {
     for (const art of Object.values(PLAN_ART)) {
       expect(art.rows).toHaveLength(24);
+      const used = new Set();
       for (const row of art.rows) {
         expect(row).toHaveLength(24);
-        for (const key of row) if (key !== ".") expect(art.palette).toHaveProperty(key);
+        for (const key of row) {
+          if (key === ".") continue;
+          expect(art.palette).toHaveProperty(key);
+          used.add(art.palette[key]);
+        }
       }
+      expect(used.size).toBeLessThanOrEqual(6);
+      for (const colour of used) expect(colour).toMatch(/^var\(--art-[\w-]+\)$/);
     }
+  });
+
+  it("frames only the paid tier's art in the scan-line tile", async () => {
+    signedInAs("free");
+    setFetchHandler("/api/plans", () => PLANS);
+    render(<PlansPage />);
+    const pugTile = (await screen.findByRole("img", { name: "Pixel art of a pug" })).parentElement;
+    const houndTile = screen.getByRole("img", { name: "Pixel art of a bloodhound" }).parentElement;
+    expect(pugTile).toHaveClass("plan-art-tile");
+    expect(pugTile).not.toHaveClass("plan-art-tile-pro");
+    expect(houndTile).toHaveClass("plan-art-tile", "plan-art-tile-pro");
   });
 
   it("shows a loading state until the catalogue arrives", async () => {
