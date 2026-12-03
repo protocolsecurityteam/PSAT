@@ -226,7 +226,10 @@ class CloudflareBoundary:
         )
         operator = operator or target in {"/docs", "/redoc", "/openapi.json"}
         operator = operator or (
-            target.startswith("/api/") and not public_read(request.method, target) and not account_route(target)
+            target.startswith("/api/")
+            and not public_read(request.method, target)
+            and not account_route(target)
+            and (request.method, target) != ("POST", "/api/billing/webhook")
         )
         operator = operator or "x-psat-admin-key" in request.headers or "authorization" in request.headers
         scope.setdefault("state", {})["edge_visitor_ip"] = None

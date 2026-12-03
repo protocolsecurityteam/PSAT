@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import PlansPage, { formatPrice } from "./PlansPage.jsx";
 import { PLAN_ART } from "./PlanArt.jsx";
@@ -13,7 +13,7 @@ const PLANS = [
   },
   {
     id: "pro", name: "Bloodhound", description: "Bloodhound tier.", price_cents: 10000, currency: "USD", interval: "month",
-    features: ["Everything in Pug", "Feature B"], coming_soon: true,
+    features: ["Everything in Pug", "Feature B"], coming_soon: false,
   },
 ];
 const USER = { id: "u1", email: "alice@example.com", display_name: "Alice", avatar_url: null, is_admin: false };
@@ -59,28 +59,58 @@ describe("PlansPage", () => {
     window.removeEventListener("psat:auth-required", onAuth);
   });
 
-  it("marks Pug as current for a free user and offers a disabled Buy on Bloodhound", async () => {
+  it("opens billing with an authenticated POST and lets the user retry an error", async () => {
     signedInAs("free");
     setFetchHandler("/api/plans", () => PLANS);
+    const checkout = vi.fn(() => json({ detail: "Stripe is temporarily unavailable." }, 502));
+    setFetchHandler("/api/me/billing/checkout", checkout);
     render(<PlansPage />);
     expect(await within(await screen.findByRole("region", { name: "Pug" })).findByText("Current plan")).toBeInTheDocument();
-    expect(within(card("Bloodhound")).queryByText("Current plan")).toBeNull();
     const buy = within(card("Bloodhound")).getByRole("button", { name: "Buy" });
-    expect(buy).toBeDisabled();
-    expect(buy).toHaveAttribute("aria-disabled", "true");
-    expect(buy).toHaveClass("btn");
-    expect(buy).toHaveAccessibleDescription("Coming soon");
+    expect(buy).toBeEnabled();
+    fireEvent.click(buy);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Stripe is temporarily unavailable");
+    expect(checkout.mock.calls[0][1].method).toBe("POST");
+    expect(buy).toBeEnabled();
     expect(within(card("Pug")).queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
-    expect(screen.getAllByText("Current plan")).toHaveLength(1);
   });
 
-  it("shows the disabled Buy to a signed-out visitor too, but never on Pug", async () => {
+  it("asks a signed-out buyer to sign in", async () => {
     signedOut();
     setFetchHandler("/api/plans", () => PLANS);
+    const signIn = vi.fn();
+    window.addEventListener("psat:auth-required", signIn);
     render(<PlansPage />);
-    expect(await within(await screen.findByRole("region", { name: "Bloodhound" })).findByRole("button", { name: "Buy" })).toBeDisabled();
-    expect(within(card("Pug")).queryByRole("button")).toBeNull();
+    await screen.findByText(/Sign in to see which plan/);
+    fireEvent.click(within(await screen.findByRole("region", { name: "Bloodhound" })).getByRole("button", { name: "Buy" }));
+    expect(signIn).toHaveBeenCalledTimes(1);
+    window.removeEventListener("psat:auth-required", signIn);
+  });
+
+  it("disables checkout when billing is unconfigured", async () => {
+    signedInAs("free");
+    setFetchHandler("/api/plans", () => [PLANS[0], { ...PLANS[1], coming_soon: true }]);
+    render(<PlansPage />);
+    const buy = await screen.findByRole("button", { name: "Buy" });
+    expect(buy).toBeDisabled();
+    expect(buy).toHaveAccessibleDescription("Checkout unavailable");
+  });
+
+  it("refreshes the signed-in plan from Stripe on return", async () => {
+    window.history.replaceState({}, "", "/account/plan?billing=success");
+    try {
+      signedInAs("free");
+      setFetchHandler("/api/plans", () => PLANS);
+      setFetchHandler("/api/me/billing/sync", () => {
+        setFetchHandler("/api/me", () => ({ ...USER, plan: "pro", has_billing_account: true }));
+        return { plan: "pro" };
+      });
+      render(<PlansPage />);
+      await waitFor(() => expect(within(card("Bloodhound")).getByText("Current plan")).toBeInTheDocument());
+      expect(screen.getByRole("button", { name: "Manage billing" })).toBeEnabled();
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
   });
 
   it("marks Bloodhound as current for a pro user and shows no Buy", async () => {

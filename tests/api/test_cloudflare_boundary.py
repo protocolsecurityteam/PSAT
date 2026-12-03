@@ -356,6 +356,20 @@ def test_invalid_access_still_consumes_global_budget(edge_client, monkeypatch, j
     assert direct.headers["x-content-type-options"] == "nosniff"
 
 
+def test_stripe_webhook_accepts_public_delivery_only_on_the_reviewed_post_route(edge_client, monkeypatch):
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_fixture")
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_fixture")
+    monkeypatch.setenv("STRIPE_BLOODHOUND_PRICE_ID", "price_fixture")
+    monkeypatch.setenv("PSAT_PUBLIC_BASE_URL", "https://snif.example")
+    path = "/api/billing/webhook"
+    assert edge_client.post(path).status_code == 403
+    response = edge_client.post(path, headers=ORIGIN)
+    assert response.status_code == 400 and response.json()["detail"] == "Invalid Stripe webhook."
+    assert response.headers["cache-control"] == PRIVATE
+    assert edge_client.get(path, headers=ORIGIN).status_code == 403
+    assert edge_client.post(path + "/other", headers=ORIGIN).status_code == 403
+
+
 def test_account_routes_skip_operator_access_but_cookies_never_unlock_operator_routes(edge_client, monkeypatch):
     from unittest.mock import MagicMock
 

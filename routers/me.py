@@ -72,6 +72,7 @@ def get_me(user: User = Depends(deps.require_user)) -> dict:
         "avatar_url": user.avatar_url,
         "is_admin": is_admin(user),
         "plan": user.plan,
+        "has_billing_account": user.stripe_customer_id is not None,
     }
 
 

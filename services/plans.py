@@ -1,6 +1,4 @@
-"""The subscription plan catalogue. Display-only: no code may read a user's plan to allow or deny anything, and there
-is no way for a client to change it (an operator sets ``users.plan`` directly in the database).
-"""
+"""Public subscription plan catalogue."""
 
 from __future__ import annotations
 
@@ -19,12 +17,22 @@ class Plan:
     currency: str
     interval: Literal["month"]
     features: tuple[str, ...]
-    # Shown but not yet on sale; there is no checkout.
     coming_soon: bool
 
     def as_dict(self) -> dict:
         return {**asdict(self), "features": list(self.features)}
 
+
+BLOODHOUND = Plan(
+    id="pro",
+    name="Bloodhound",
+    description="For teams who want to support snif's development.",
+    price_cents=10_000,
+    currency="USD",
+    interval="month",
+    features=("Everything in Pug",),
+    coming_soon=False,
+)
 
 PLANS: tuple[Plan, ...] = (
     Plan(
@@ -37,16 +45,7 @@ PLANS: tuple[Plan, ...] = (
         features=("Full access to all current features",),
         coming_soon=False,
     ),
-    Plan(
-        id="pro",
-        name="Bloodhound",
-        description="For teams who want to support snif's development.",
-        price_cents=10_000,
-        currency="USD",
-        interval="month",
-        features=("Everything in Pug", "Bloodhound benefits will be announced before it goes on sale"),
-        coming_soon=True,
-    ),
+    BLOODHOUND,
 )
 PLAN_IDS: tuple[str, ...] = tuple(p.id for p in PLANS)
 DEFAULT_PLAN: PlanId = "free"
