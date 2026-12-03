@@ -349,3 +349,14 @@ def test_stripe_sdk_sends_a_recurring_checkout_and_refreshes_from_a_verified_eve
         )
         assert _signed_event(client).status_code == 200
         assert client.get("/api/me").json()["plan"] == "pro"
+
+
+def test_preview_return_origin_is_shared_by_checkout_and_portal(monkeypatch):
+    from services.billing import site_url
+
+    monkeypatch.setenv("PSAT_SITE_ORIGIN", "http://preview.flycast")
+    monkeypatch.delenv("PSAT_PUBLIC_BASE_URL", raising=False)
+    monkeypatch.setenv("STRIPE_RETURN_ORIGIN", "http://127.0.0.1:8080/")
+    assert site_url() == "http://127.0.0.1:8080"
+    monkeypatch.delenv("STRIPE_RETURN_ORIGIN")
+    assert site_url() == "http://preview.flycast"

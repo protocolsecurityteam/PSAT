@@ -26,7 +26,12 @@ def configured() -> bool:
 
 
 def site_url() -> str:
-    return (os.getenv("PSAT_PUBLIC_BASE_URL") or os.getenv("PSAT_SITE_ORIGIN", "").split(",")[0]).strip().rstrip("/")
+    origin = (
+        os.getenv("STRIPE_RETURN_ORIGIN")
+        or os.getenv("PSAT_PUBLIC_BASE_URL")
+        or os.getenv("PSAT_SITE_ORIGIN", "").split(",")[0]
+    )
+    return origin.strip().rstrip("/")
 
 
 def client() -> stripe.StripeClient:

@@ -130,6 +130,11 @@ jobs:
           STAGING_ARTIFACT_STORAGE_BUCKET: ${{ secrets.ARTIFACT_STORAGE_BUCKET }}
           STAGING_ARTIFACT_STORAGE_ACCESS_KEY: ${{ secrets.ARTIFACT_STORAGE_ACCESS_KEY }}
           STAGING_ARTIFACT_STORAGE_SECRET_KEY: ${{ secrets.ARTIFACT_STORAGE_SECRET_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_BLOODHOUND_PRICE_ID: ${{ secrets.STRIPE_BLOODHOUND_PRICE_ID }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          # The preview instructions below expose the private site on the developer's machine.
+          STRIPE_RETURN_ORIGIN: ${{ vars.STRIPE_RETURN_ORIGIN || 'http://127.0.0.1:8080' }}
           # The staging branch's Neon Auth URL (not a secret). Unset leaves preview sign-in off.
           STAGING_NEON_AUTH_BASE_URL: ${{ vars.STAGING_NEON_AUTH_BASE_URL }}
         run: |
@@ -140,6 +145,13 @@ jobs:
           for name in "${required[@]}"; do
             [[ -n "${!name:-}" ]] || { echo "::error::Missing staging secret $name"; exit 1; }
           done
+          if [[ -n "${STRIPE_SECRET_KEY}${STRIPE_BLOODHOUND_PRICE_ID}${STRIPE_WEBHOOK_SECRET}" ]]; then
+            [[ "$STRIPE_SECRET_KEY" == sk_test_?* || "$STRIPE_SECRET_KEY" == rk_test_?* ]] &&
+              [[ "$STRIPE_BLOODHOUND_PRICE_ID" == price_?* && "$STRIPE_WEBHOOK_SECRET" == whsec_?* ]] || {
+                echo "::error::Staging billing requires a Stripe sandbox key, price ID and webhook signing secret."
+                exit 1
+              }
+          fi
           DB_URL=$(python -m deploy.preview.control database-url \
             --user "$NEON_STAGING_RUNTIME_USER" --host "$NEON_STAGING_RUNTIME_POOLER_HOST" \
             --database "$PREVIEW_DATABASE")
@@ -156,6 +168,8 @@ jobs:
             DATABASE_URL="$DB_URL" PSAT_LIFECYCLE_DATABASE_URL="$LIFECYCLE_DB_URL" \
             PSAT_ADMIN_KEY="$PSAT_STAGING_ADMIN_KEY" \
             PSAT_EDGE_MODE="preview" PSAT_SITE_ORIGIN="$PRIVATE_URL" \
+            STRIPE_SECRET_KEY="$STRIPE_SECRET_KEY" STRIPE_BLOODHOUND_PRICE_ID="$STRIPE_BLOODHOUND_PRICE_ID" \
+            STRIPE_WEBHOOK_SECRET="$STRIPE_WEBHOOK_SECRET" STRIPE_RETURN_ORIGIN="$STRIPE_RETURN_ORIGIN" \
             ETHERSCAN_API_KEY="$STAGING_ETHERSCAN_API_KEY" \
             ERPC_BASE_URL="$STAGING_ERPC_BASE_URL" ERPC_SECRET="$STAGING_ERPC_SECRET" \
             ENVIO_API_TOKEN="$STAGING_ENVIO_API_TOKEN" TAVILY_API_KEY="$STAGING_TAVILY_API_KEY" \

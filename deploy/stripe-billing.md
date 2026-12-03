@@ -14,6 +14,21 @@ Bloodhound is a $100 USD monthly support subscription. Pug includes the current 
 | `STRIPE_WEBHOOK_SECRET` | This event destination's `whsec_…` signing secret |
 | `PSAT_PUBLIC_BASE_URL` | Browser-facing origin, e.g. `https://snif.sh`. The first configured `PSAT_SITE_ORIGIN` also works. |
 
+## Staging on GitHub
+
+In GitHub, open **Settings → Environments → staging → Environment secrets**. Add `STRIPE_SECRET_KEY` (the sandbox `sk_test_…` key), `STRIPE_BLOODHOUND_PRICE_ID` (the sandbox price), and `STRIPE_WEBHOOK_SECRET`. The PR preview deployment stages these values on its own Fly app. Leaving all three empty disables billing. The standard preview workflow runs for PRs targeting `main`.
+
+The Fly preview is private. Open the Fly proxy from the preview deployment comment and browse at `http://127.0.0.1:8080`. For Stripe events, run the following with the Stripe CLI signed into the same sandbox:
+
+```sh
+stripe listen --events customer.subscription.created,customer.subscription.updated,customer.subscription.deleted \
+  --forward-to http://127.0.0.1:8080/api/billing/webhook
+```
+
+Use the listener’s `whsec_…` as the staging signing secret and keep the listener and Fly proxy running while you test. Deploy staging after saving the secrets. Staging Checkout and portal redirects use the proxy URL above. For another browser-facing preview origin, set the optional GitHub staging variable `STRIPE_RETURN_ORIGIN`.
+
+## Local testing and production
+
 For local testing, point the origin at the local frontend and forward the events to the API:
 
 ```sh
