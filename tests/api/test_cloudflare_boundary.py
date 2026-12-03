@@ -436,6 +436,7 @@ def test_production_does_not_start_with_the_admin_key(monkeypatch):
 
 def test_public_preview_serves_plans_and_signed_webhook_but_guards_operator_routes(monkeypatch):
     from fastapi import FastAPI
+    from starlette.middleware.cors import CORSMiddleware
 
     from routers import deps, plans
     from utils.edge import CloudflareBoundary
@@ -447,6 +448,8 @@ def test_public_preview_serves_plans_and_signed_webhook_but_guards_operator_rout
     monkeypatch.setenv("PSAT_SITE_ORIGIN", "https://psat-stage-pr-42.fly.dev")
     app = FastAPI()
     app.include_router(plans.router)
+    origin = "https://psat-stage-pr-42.fly.dev"
+    app.add_middleware(CORSMiddleware, allow_origins=[origin])
     app.add_middleware(CloudflareBoundary, config=EdgeConfig.from_env({"PSAT_EDGE_MODE": "public-preview"}))
 
     @app.get("/api/jobs")
@@ -457,6 +460,9 @@ def test_public_preview_serves_plans_and_signed_webhook_but_guards_operator_rout
     assert client.get("/api/plans").status_code == 200
     assert client.post("/api/billing/webhook", json={}).status_code == 400
     assert client.post("/api/me/billing/checkout").status_code == 401
+    preflight = client.options("/api/jobs", headers={"Origin": origin, "Access-Control-Request-Method": "GET"})
+    assert preflight.headers["Access-Control-Allow-Origin"] == origin
+    assert client.options("/api/jobs").status_code == 401
     for path in ("/api/jobs", "/docs", "/operator/api/jobs"):
         response = client.get(path)
         assert response.status_code == 401

@@ -329,7 +329,13 @@ class CloudflareBoundary:
                 except HTTPException as exc:
                     await deny(exc.detail)
                     return
-        if self.config.mode == "public-preview" and operator:
+        # Starlette's CORS middleware answers preflight before routing to any handler.
+        preflight = (
+            request.method == "OPTIONS"
+            and "origin" in request.headers
+            and "access-control-request-method" in request.headers
+        )
+        if self.config.mode == "public-preview" and operator and not preflight:
             from routers.deps import require_admin
 
             try:
