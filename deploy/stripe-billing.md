@@ -16,16 +16,16 @@ Bloodhound is a $100 USD monthly support subscription. Pug includes the current 
 
 ## Staging on GitHub
 
-In GitHub, open **Settings → Environments → staging → Environment secrets**. Add `STRIPE_SECRET_KEY` (the sandbox `sk_test_…` key), `STRIPE_BLOODHOUND_PRICE_ID` (the sandbox price), and `STRIPE_WEBHOOK_SECRET`. The PR preview deployment stages these values on its own Fly app. Leaving all three empty disables billing. The standard preview workflow runs for PRs targeting `main`.
+In GitHub **Settings → Environments → staging**, set the environment variable `PSAT_PUBLIC_PREVIEW_PR` to the number of the PR you want to publish. The workflow accepts same-repository PRs targeting `staging` or the stacked `feat/pug-bloodhound-plans` branch. It publishes the selected website over HTTPS and posts its links on the PR. Checkout, the customer portal, and sign-in use the same Fly origin.
 
-The Fly preview is private. Open the Fly proxy from the preview deployment comment and browse at `http://127.0.0.1:8080`. For Stripe events, run the following with the Stripe CLI signed into the same sandbox:
+For PR #271:
 
-```sh
-stripe listen --events customer.subscription.created,customer.subscription.updated,customer.subscription.deleted \
-  --forward-to http://127.0.0.1:8080/api/billing/webhook
-```
+1. In Stripe’s sandbox, open **Workbench → Webhooks → Add destination**. Choose the three subscription events listed above, select **Webhook endpoint**, and enter `https://psat-staging-pr-271.fly.dev/api/billing/webhook`.
+2. Open that destination and reveal its signing secret. In the GitHub **staging** environment, save it as `STRIPE_WEBHOOK_SECRET`. Also set the sandbox `STRIPE_SECRET_KEY` and `STRIPE_BLOODHOUND_PRICE_ID`.
+3. Add `https://psat-staging-pr-271.fly.dev` to the staging Neon Auth trusted domains and configure the GitHub Actions variable `STAGING_NEON_AUTH_BASE_URL` with the staging branch's Auth URL.
+4. Run the PR deployment after changing the settings. Open `https://psat-staging-pr-271.fly.dev/account/plan`, sign in and test the purchase. In Stripe, check that the subscription event delivery returned HTTP 200.
 
-Use the listener’s `whsec_…` as the staging signing secret and keep the listener and Fly proxy running while you test. Deploy staging after saving the secrets. Staging Checkout and portal redirects use the proxy URL above. For another browser-facing preview origin, set the optional GitHub staging variable `STRIPE_RETURN_ORIGIN`.
+The website can deploy before you finish setting up Stripe. Billing activates when all three values are configured. The selected PR owns the staging billing destination. When switching to another PR, close the previous preview, disable its destination in Stripe, and use the new preview’s own URL and signing secret. The normal cleanup workflow removes the Fly app when its PR closes.
 
 ## Local testing and production
 

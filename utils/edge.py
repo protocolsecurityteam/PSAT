@@ -105,7 +105,7 @@ class EdgeConfig:
         env = os.environ if env is None else env
         production = is_production(env)
         mode = env.get("PSAT_EDGE_MODE", "cloudflare" if production else "local")
-        if mode not in {"local", "preview", "cloudflare"} or (production and mode != "cloudflare"):
+        if mode not in {"local", "preview", "public-preview", "cloudflare"} or (production and mode != "cloudflare"):
             raise ValueError("Invalid PSAT_EDGE_MODE for this deployment")
         if env.get("FLY_APP_NAME") and not production and mode == "local":
             raise ValueError("Fly previews must explicitly set PSAT_EDGE_MODE=preview")
@@ -278,9 +278,9 @@ class CloudflareBoundary:
                         del headers[name]
             await send(message)
 
-        async def deny(detail: str):
+        async def deny(detail: str, status_code: int = 403):
             await JSONResponse(
-                {"detail": detail}, status_code=403, headers={**self.denial_headers, "Cache-Control": PRIVATE}
+                {"detail": detail}, status_code=status_code, headers={**self.denial_headers, "Cache-Control": PRIVATE}
             )(scope, receive, response_send)
 
         health_values = request.headers.getlist("x-psat-health-secret")
@@ -329,6 +329,14 @@ class CloudflareBoundary:
                 except HTTPException as exc:
                     await deny(exc.detail)
                     return
+        if self.config.mode == "public-preview" and operator:
+            from routers.deps import require_admin
+
+            try:
+                await run_in_threadpool(require_admin, request, request.headers.get("x-psat-admin-key"))
+            except HTTPException as exc:
+                await deny(exc.detail, exc.status_code)
+                return
         if alias:
             scope = dict(scope, path=target, raw_path=target.encode())
         await self.app(scope, receive, response_send)

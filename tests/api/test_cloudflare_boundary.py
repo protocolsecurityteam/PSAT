@@ -143,6 +143,7 @@ def test_fail_closed_config():
     for env in (
         {"FLY_APP_NAME": "psat"},
         {"FLY_APP_NAME": "psat", "PSAT_EDGE_MODE": "preview"},
+        {"FLY_APP_NAME": "psat", "PSAT_EDGE_MODE": "public-preview"},
         {"PSAT_EDGE_MODE": "typo"},
         {"PSAT_EDGE_MODE": "cloudflare"},
         {"FLY_APP_NAME": "psat-pr-test"},
@@ -431,3 +432,33 @@ def test_production_does_not_start_with_the_admin_key(monkeypatch):
     with pytest.raises(ValueError, match="PSAT_ADMIN_KEY"):
         with TestClient(api.app):
             pass
+
+
+def test_public_preview_serves_plans_and_signed_webhook_but_guards_operator_routes(monkeypatch):
+    from fastapi import FastAPI
+
+    from routers import deps, plans
+    from utils.edge import CloudflareBoundary
+
+    monkeypatch.setattr(deps, "ADMIN_KEY", "preview-admin")
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_example")
+    monkeypatch.setenv("STRIPE_BLOODHOUND_PRICE_ID", "price_example")
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_example")
+    monkeypatch.setenv("PSAT_SITE_ORIGIN", "https://psat-stage-pr-42.fly.dev")
+    app = FastAPI()
+    app.include_router(plans.router)
+    app.add_middleware(CloudflareBoundary, config=EdgeConfig.from_env({"PSAT_EDGE_MODE": "public-preview"}))
+
+    @app.get("/api/jobs")
+    def jobs():
+        return []
+
+    client = TestClient(app)
+    assert client.get("/api/plans").status_code == 200
+    assert client.post("/api/billing/webhook", json={}).status_code == 400
+    assert client.post("/api/me/billing/checkout").status_code == 401
+    for path in ("/api/jobs", "/docs", "/operator/api/jobs"):
+        response = client.get(path)
+        assert response.status_code == 401
+        assert response.headers["Cache-Control"] == PRIVATE
+        assert client.get(path, headers={"X-PSAT-Admin-Key": "preview-admin"}).status_code == 200

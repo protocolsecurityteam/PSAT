@@ -2,7 +2,7 @@ name: PR cleanup
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, staging, feat/pug-bloodhound-plans]
     types: [closed]
 
 concurrency:
