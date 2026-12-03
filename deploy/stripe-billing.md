@@ -16,16 +16,18 @@ Bloodhound is a $100 USD monthly support subscription. Pug includes the current 
 
 ## Staging on GitHub
 
-In GitHub **Settings → Environments → staging**, set the environment variable `PSAT_PUBLIC_PREVIEW_PR` to the number of the PR you want to publish. The workflow accepts same-repository PRs targeting `staging` or the stacked `feat/pug-bloodhound-plans` branch. It publishes the selected website over HTTPS and posts its links on the PR. Checkout, the customer portal, and sign-in use the same Fly origin.
+Same-repository PRs into `main`, `staging`, or `feat/pug-bloodhound-plans` get a public HTTPS preview and their own sandbox billing destination. Open **My plan** from the deployment comment, sign in, and use a Stripe test card. Checkout and the customer portal return to the originating PR. Each preview reconciles subscriptions only for customers present in its database.
 
-For PR #271:
+Configure the GitHub **staging** environment once:
 
-1. In Stripe’s sandbox, open **Workbench → Webhooks → Add destination**. Choose the three subscription events listed above, select **Webhook endpoint**, and enter `https://psat-staging-pr-271.fly.dev/api/billing/webhook`.
-2. Open that destination and reveal its signing secret. In the GitHub **staging** environment, save it as `STRIPE_WEBHOOK_SECRET`. Also set the sandbox `STRIPE_SECRET_KEY` and `STRIPE_BLOODHOUND_PRICE_ID`.
-3. Add `https://psat-staging-pr-271.fly.dev` to the staging Neon Auth trusted domains and configure the GitHub Actions variable `STAGING_NEON_AUTH_BASE_URL` with the staging branch's Auth URL.
-4. Run the PR deployment after changing the settings. Open `https://psat-staging-pr-271.fly.dev/account/plan`, sign in and test the purchase. In Stripe, check that the subscription event delivery returned HTTP 200.
+| Setting | Value |
+| --- | --- |
+| Secret `STRIPE_SECRET_KEY` | Sandbox secret key with Checkout and portal access and permission to manage webhook endpoints |
+| Secret `STRIPE_BLOODHOUND_PRICE_ID` | Sandbox Bloodhound monthly price |
+| Secret `NEON_STAGING_AUTH_API_KEY` | Neon organization API key scoped to the staging project |
+| Variables `NEON_STAGING_AUTH_PROJECT_ID`, `NEON_STAGING_AUTH_BRANCH_ID`, `STAGING_NEON_AUTH_BASE_URL` | Staging project ID, Auth branch ID and that branch’s Auth base URL |
 
-The website can deploy before you finish setting up Stripe. Billing activates when all three values are configured. The selected PR owns the staging billing destination. When switching to another PR, close the previous preview, disable its destination in Stripe, and use the new preview’s own URL and signing secret. The normal cleanup workflow removes the Fly app when its PR closes.
+GitHub registers the exact preview origin with Neon Auth. It creates a Stripe webhook for the preview, stages its signing secret directly on the Fly app, and reuses it on subsequent deployments. Closing a PR removes its managed Stripe endpoint and Neon origin before releasing the Fly hostname. A pre-registered Neon origin can also deploy while the project key is being configured. Cleanup requires the staging project key. Stripe limits event destinations per sandbox, so close unused previews if the account reaches its limit.
 
 ## Local testing and production
 

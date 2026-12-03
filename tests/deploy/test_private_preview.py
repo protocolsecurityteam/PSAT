@@ -141,16 +141,16 @@ def test_ip_inventory_requires_one_flycast_address_and_no_public_ingress() -> No
     validate_ip_inventory([], allow_empty=True)
 
 
-@pytest.mark.parametrize("base", ["staging", "feat/pug-bloodhound-plans"])
-def test_public_preview_requires_selected_pr_and_staging_target(base: str) -> None:
+@pytest.mark.parametrize("base", ["main", "staging", "feat/pug-bloodhound-plans"])
+def test_deployed_prs_get_public_urls(base: str) -> None:
     args = (42, "psat-staging", "psat-stage-pr")
-    plan = build_plan(*args, base_ref=base, public_pr="42")
+    plan = build_plan(*args, base_ref=base)
     assert plan.site_url == "https://psat-stage-pr-42.fly.dev"
     config = tomli.loads(render_config((ROOT / "fly.toml").read_text(), plan))
     assert config["env"]["PSAT_EDGE_MODE"] == "public-preview"
     assert config["http_service"]["force_https"] is True
-    for branch, selected in [(base, ""), (base, "43"), ("main", "42")]:
-        private = build_plan(*args, base_ref=branch, public_pr=selected)
+    for branch in ["", "unconfigured"]:
+        private = build_plan(*args, base_ref=branch)
         assert private.edge_mode == "preview"
         assert private.site_url == private.private_url
 

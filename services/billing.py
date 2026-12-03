@@ -71,17 +71,7 @@ def portal(user: User, api: stripe.StripeClient) -> str:
     return session.url
 
 
-def checkout(user: User, api: stripe.StripeClient) -> str:
-    price_id = os.environ["STRIPE_BLOODHOUND_PRICE_ID"]
-    previous = user.stripe_checkout_session_id
-    # Read the session before the subscriptions: a concurrent completion must lead either to the
-    # same session URL or to its existing subscription, never to a second purchase.
-    existing = api.v1.checkout.sessions.retrieve(previous) if previous else None
-    if user.stripe_customer_id and sync_plan(user, api):
-        return portal(user, api)
-    if user.plan == "pro":
-        raise HTTPException(409, "Bloodhound is already your current plan.")
-
+def require_bloodhound_price(api: stripe.StripeClient, price_id: str) -> None:
     price = api.v1.prices.retrieve(price_id)
     recurring = price.recurring
     if not (
@@ -95,6 +85,20 @@ def checkout(user: User, api: stripe.StripeClient) -> str:
         and not price.transform_quantity
     ):
         raise HTTPException(503, "The configured Bloodhound price does not match the catalogue.")
+
+
+def checkout(user: User, api: stripe.StripeClient) -> str:
+    price_id = os.environ["STRIPE_BLOODHOUND_PRICE_ID"]
+    previous = user.stripe_checkout_session_id
+    # Read the session before the subscriptions: a concurrent completion must lead either to the
+    # same session URL or to its existing subscription, never to a second purchase.
+    existing = api.v1.checkout.sessions.retrieve(previous) if previous else None
+    if user.stripe_customer_id and sync_plan(user, api):
+        return portal(user, api)
+    if user.plan == "pro":
+        raise HTTPException(409, "Bloodhound is already your current plan.")
+
+    require_bloodhound_price(api, price_id)
 
     if not user.stripe_customer_id:
         customer = api.v1.customers.create(

@@ -29,7 +29,6 @@ jobs:
       FLY_API_TOKEN: ${{ secrets.FLY_STAGING_DEPLOY_TOKEN }}
       PSAT_STAGING_FLY_ORG: ${{ vars.PSAT_STAGING_FLY_ORG }}
       PSAT_PREVIEW_APP_PREFIX: ${{ vars.PSAT_PREVIEW_APP_PREFIX }}
-      PSAT_PUBLIC_PREVIEW_PR: ${{ vars.PSAT_PUBLIC_PREVIEW_PR }}
       # TODO(security): replace these shared database/provider/storage values
       # with independently scoped staging keys after the private Fly cutover.
       PSAT_STAGING_DB_RUNTIME_ROLE: ${{ secrets.NEON_STAGING_USER }}
@@ -136,9 +135,6 @@ jobs:
           STAGING_ARTIFACT_STORAGE_SECRET_KEY: ${{ secrets.ARTIFACT_STORAGE_SECRET_KEY }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_BLOODHOUND_PRICE_ID: ${{ secrets.STRIPE_BLOODHOUND_PRICE_ID }}
-          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          # Private previews can return to a local Fly proxy.
-          STRIPE_RETURN_ORIGIN: ${{ vars.STRIPE_RETURN_ORIGIN || 'http://127.0.0.1:8080' }}
           # The staging branch's Neon Auth URL (not a secret). Unset leaves preview sign-in off.
           STAGING_NEON_AUTH_BASE_URL: ${{ vars.STAGING_NEON_AUTH_BASE_URL }}
         run: |
@@ -149,25 +145,11 @@ jobs:
           for name in "${required[@]}"; do
             [[ -n "${!name:-}" ]] || { echo "::error::Missing staging secret $name"; exit 1; }
           done
-          if [[ "$EDGE_MODE" == "public-preview" ]]; then
-            STRIPE_RETURN_ORIGIN="$SITE_URL"
-          fi
-          if [[ -n "$PSAT_PUBLIC_PREVIEW_PR" && "$EDGE_MODE" != "public-preview" ]]; then
-            # The configured signing secret belongs to the selected preview's destination.
-            STRIPE_SECRET_KEY="" STRIPE_BLOODHOUND_PRICE_ID="" STRIPE_WEBHOOK_SECRET=""
-          fi
-          if [[ -n "$STRIPE_SECRET_KEY" && "$STRIPE_SECRET_KEY" != sk_test_?* && "$STRIPE_SECRET_KEY" != rk_test_?* ]]; then
-            echo "::error::Expected a sandbox Stripe API key"
+          [[ "$STRIPE_SECRET_KEY" == sk_test_?* || "$STRIPE_SECRET_KEY" == rk_test_?* ]] || {
+            echo "::error::Expected STRIPE_SECRET_KEY for the Stripe sandbox"
             exit 1
-          fi
-          if [[ -n "$STRIPE_BLOODHOUND_PRICE_ID" && "$STRIPE_BLOODHOUND_PRICE_ID" != price_?* ]] ||
-             [[ -n "$STRIPE_WEBHOOK_SECRET" && "$STRIPE_WEBHOOK_SECRET" != whsec_?* ]]; then
-            echo "::error::Unexpected Stripe price ID or webhook signing secret format"
-            exit 1
-          fi
-          if [[ -z "$STRIPE_SECRET_KEY" || -z "$STRIPE_BLOODHOUND_PRICE_ID" || -z "$STRIPE_WEBHOOK_SECRET" ]]; then
-            echo "::notice::Billing is disabled until all three Stripe sandbox settings are configured."
-          fi
+          }
+          [[ "$STRIPE_BLOODHOUND_PRICE_ID" == price_?* ]] || { echo "::error::Expected sandbox price ID"; exit 1; }
           DB_URL=$(python -m deploy.preview.control database-url \
             --user "$NEON_STAGING_RUNTIME_USER" --host "$NEON_STAGING_RUNTIME_POOLER_HOST" \
             --database "$PREVIEW_DATABASE")
@@ -185,7 +167,7 @@ jobs:
             PSAT_ADMIN_KEY="$PSAT_STAGING_ADMIN_KEY" \
             PSAT_EDGE_MODE="$EDGE_MODE" PSAT_SITE_ORIGIN="$SITE_URL" \
             STRIPE_SECRET_KEY="$STRIPE_SECRET_KEY" STRIPE_BLOODHOUND_PRICE_ID="$STRIPE_BLOODHOUND_PRICE_ID" \
-            STRIPE_WEBHOOK_SECRET="$STRIPE_WEBHOOK_SECRET" STRIPE_RETURN_ORIGIN="$STRIPE_RETURN_ORIGIN" \
+            STRIPE_RETURN_ORIGIN="$SITE_URL" \
             ETHERSCAN_API_KEY="$STAGING_ETHERSCAN_API_KEY" \
             ERPC_BASE_URL="$STAGING_ERPC_BASE_URL" ERPC_SECRET="$STAGING_ERPC_SECRET" \
             ENVIO_API_TOKEN="$STAGING_ENVIO_API_TOKEN" TAVILY_API_KEY="$STAGING_TAVILY_API_KEY" \
@@ -202,6 +184,21 @@ jobs:
             flyctl secrets set --stage -a "$APP_NAME" \
               NEON_AUTH_BASE_URL="$STAGING_NEON_AUTH_BASE_URL" PSAT_AUTH_PROVIDERS="google"
           fi
+
+      - uses: astral-sh/setup-uv@v5
+      - name: Register the preview sign-in origin
+        env:
+          NEON_STAGING_AUTH_API_KEY: ${{ secrets.NEON_STAGING_AUTH_API_KEY }}
+          NEON_STAGING_AUTH_PROJECT_ID: ${{ vars.NEON_STAGING_AUTH_PROJECT_ID }}
+          NEON_STAGING_AUTH_BRANCH_ID: ${{ vars.NEON_STAGING_AUTH_BRANCH_ID }}
+          STAGING_NEON_AUTH_BASE_URL: ${{ vars.STAGING_NEON_AUTH_BASE_URL }}
+        run: uv run --locked python -m deploy.preview.neon_origin ensure
+
+      - name: Register the preview Stripe sandbox webhook
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_BLOODHOUND_PRICE_ID: ${{ secrets.STRIPE_BLOODHOUND_PRICE_ID }}
+        run: uv run --locked python -m deploy.preview.stripe_webhook ensure
 
       - name: Stage app-scoped worker lifecycle token
         env:
@@ -278,7 +275,9 @@ jobs:
           code=$(curl -sS -o /dev/null -w '%{http_code}' "$SITE_URL/api/jobs")
           [[ "$code" == "401" ]]
           code=$(curl -sS -X POST -d '{}' -o /dev/null -w '%{http_code}' "$SITE_URL/api/billing/webhook")
-          [[ "$code" == "400" || "$code" == "503" ]]
+          [[ "$code" == "400" ]]
+          curl -fsS "$SITE_URL/api/plans" | jq -e 'any(.[]; .id == "pro" and .coming_soon == false)'
+          curl -fsS "$SITE_URL/api/auth/config" | jq -e '.enabled == true'
 
       - name: Post public preview links
         if: steps.plan.outputs.edge_mode == 'public-preview'

@@ -68,7 +68,7 @@ jobs:
           [[ "$NEON_STAGING_RUNTIME_USER" == "$PSAT_STAGING_DB_RUNTIME_ROLE" ]] || exit 1
           python -c 'from deploy.preview.control import validate_runtime_role; import sys; validate_runtime_role(sys.argv[1])' \
             "$PSAT_STAGING_DB_RUNTIME_ROLE"
-          python -m deploy.preview.control plan --pr-number "$PR_NUMBER" \
+          GITHUB_BASE_REF=main python -m deploy.preview.control plan --pr-number "$PR_NUMBER" \
             --organization "$PSAT_STAGING_FLY_ORG" --app-prefix "$PSAT_PREVIEW_APP_PREFIX" \
             --github-output "$GITHUB_OUTPUT"
 
@@ -140,12 +140,15 @@ jobs:
           done
 
       - name: Open authenticated private proxy
+        if: steps.plan.outputs.edge_mode != 'public-preview'
         run: deploy/preview/private_proxy.sh start "${{ steps.plan.outputs.app }}" "$PSAT_STAGING_FLY_ORG" "$PROXY_PORT" "$RUNNER_TEMP/psat-private-proxy"
 
-      - name: Wait for preview health over private proxy
+      - name: Wait for preview health
+        env:
+          PREVIEW_URL: ${{ steps.plan.outputs.edge_mode == 'public-preview' && steps.plan.outputs.site_url || 'http://127.0.0.1:18080' }}
         run: |
           for attempt in $(seq 1 24); do
-            if curl -fsS --max-time 5 "http://127.0.0.1:$PROXY_PORT/api/health" >/dev/null; then
+            if curl -fsS --max-time 5 "$PREVIEW_URL/api/health" >/dev/null; then
               echo "preview healthy after attempt $attempt"
               exit 0
             fi
@@ -155,7 +158,7 @@ jobs:
           exit 1
 
       - name: Close private proxy
-        if: always() && steps.plan.outputs.app != ''
+        if: always() && steps.plan.outputs.app != '' && steps.plan.outputs.edge_mode != 'public-preview'
         run: deploy/preview/private_proxy.sh stop "${{ steps.plan.outputs.app }}" "$PSAT_STAGING_FLY_ORG" "$PROXY_PORT" "$RUNNER_TEMP/psat-private-proxy"
 
       - name: Post sticky comment
@@ -167,5 +170,5 @@ jobs:
             ### :recycle: Private preview DB reset
 
             `${{ steps.plan.outputs.database }}` was recreated in staging and migrated to this PR head.
-            The health check passed through an authenticated private proxy.
+            The health check passed.
             [Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})

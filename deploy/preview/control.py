@@ -78,16 +78,14 @@ class PreviewPlan:
     artifact_prefix: str
 
 
-def build_plan(
-    pr_number: str | int, organization: str, app_prefix: str, *, base_ref: str = "", public_pr: str = ""
-) -> PreviewPlan:
+def build_plan(pr_number: str | int, organization: str, app_prefix: str, *, base_ref: str = "") -> PreviewPlan:
     pr = parse_pr_number(pr_number)
     org = validate_org(organization)
     prefix = validate_prefix(app_prefix)
     app = f"{prefix}-{pr}"
     if len(app) > 63 or app in _FORBIDDEN_APPS:
         raise ConfigurationError(f"invalid or forbidden generated Fly app: {app}")
-    public = base_ref in {"staging", "feat/pug-bloodhound-plans"} and public_pr == str(pr)
+    public = base_ref in {"main", "staging", "feat/pug-bloodhound-plans"}
     return PreviewPlan(
         pr_number=pr,
         organization=org,
@@ -316,7 +314,6 @@ def _plan_from_args(args: argparse.Namespace) -> PreviewPlan:
         args.organization,
         args.app_prefix,
         base_ref=os.getenv("GITHUB_BASE_REF", ""),
-        public_pr=os.getenv("PSAT_PUBLIC_PREVIEW_PR", ""),
     )
 
 
