@@ -42,12 +42,20 @@ def reconcile(endpoints, plan: PreviewPlan, repository: str, *, remove: bool) ->
     owned = [
         ep
         for ep in endpoints.list({"limit": 100}).auto_paging_iter()
-        if ep.livemode is False and ep.url == url and all(ep.metadata.get(k) == v for k, v in owner.items())
+        if ep.livemode is False
+        and ep.url == url
+        and all(k in ep.metadata and ep.metadata[k] == v for k, v in owner.items())
     ]
     digest = None if remove else signing_secret_digest(plan.app)
     retained = None
     for ep in owned:
-        if not remove and retained is None and digest and ep.metadata.get("fly_secret_digest") == digest:
+        if (
+            not remove
+            and retained is None
+            and digest
+            and "fly_secret_digest" in ep.metadata
+            and ep.metadata["fly_secret_digest"] == digest
+        ):
             retained = ep
         else:
             # Also recovers an interruption between creating an endpoint and recording its staged secret.
@@ -57,6 +65,7 @@ def reconcile(endpoints, plan: PreviewPlan, repository: str, *, remove: bool) ->
     if retained:
         if retained.status != "enabled" or set(retained.enabled_events) != set(EVENTS):
             endpoints.update(retained.id, {"disabled": False, "enabled_events": EVENTS})
+        print(f"Reused the Stripe sandbox webhook for {plan.app}")
         return
     created = endpoints.create({"url": url, "enabled_events": EVENTS, "metadata": owner})
     stage_secret(plan.app, created.secret)

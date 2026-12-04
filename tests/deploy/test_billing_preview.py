@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+import stripe
 
 from deploy.preview import neon_origin, stripe_webhook
 from deploy.preview.control import build_plan
@@ -14,13 +15,17 @@ def test_two_preview_endpoints_retry_and_cleanup(monkeypatch):
     staged = {}
 
     def create(params):
-        ep = SimpleNamespace(id=f"we_{len(records)}", livemode=False, status="enabled", secret="whsec_fake", **params)
+        ep = stripe.WebhookEndpoint.construct_from(
+            {"id": f"we_{len(records)}", "livemode": False, "status": "enabled", "secret": "whsec_fake", **params},
+            "sk_test_fixture",
+        )
         records.append(ep)
         return ep
 
     def update(endpoint_id, params):
         ep = next(ep for ep in records if ep.id == endpoint_id)
-        ep.metadata.update(params["metadata"])
+        for key, value in params["metadata"].items():
+            ep.metadata[key] = value
 
     endpoints.create.side_effect = create
     endpoints.update.side_effect = update
