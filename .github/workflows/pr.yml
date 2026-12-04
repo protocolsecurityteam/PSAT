@@ -2,7 +2,7 @@ name: PR
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, staging, feat/pug-bloodhound-plans]
 
 concurrency:
   group: preview-${{ github.event.pull_request.number }}
@@ -23,7 +23,8 @@ jobs:
     environment: staging
     outputs:
       app: ${{ steps.plan.outputs.app }}
-      private_url: ${{ steps.plan.outputs.private_url }}
+      site_url: ${{ steps.plan.outputs.site_url }}
+      edge_mode: ${{ steps.plan.outputs.edge_mode }}
     env:
       FLY_API_TOKEN: ${{ secrets.FLY_STAGING_DEPLOY_TOKEN }}
       PSAT_STAGING_FLY_ORG: ${{ vars.PSAT_STAGING_FLY_ORG }}
@@ -89,12 +90,13 @@ jobs:
             --pr-number "$PR_NUMBER" --organization "$PSAT_STAGING_FLY_ORG" \
             --app-prefix "$PSAT_PREVIEW_APP_PREFIX" --inventory "$RUNNER_TEMP/fly-apps-after-create.json"
 
-      - name: Reject public ingress on an existing app
-        if: steps.inventory.outputs.exists == 'true'
+      - name: Verify existing ingress before staging secrets
+        id: ingress
         run: |
           flyctl ips list -a "${{ steps.plan.outputs.app }}" --json > "$RUNNER_TEMP/fly-ips-before.json"
           python -m deploy.preview.control validate-ip-inventory \
-            --inventory "$RUNNER_TEMP/fly-ips-before.json" --allow-empty
+            --inventory "$RUNNER_TEMP/fly-ips-before.json" --allow-empty \
+            --edge-mode "${{ steps.plan.outputs.edge_mode }}" --github-output "$GITHUB_OUTPUT"
 
       - name: Create per-PR Neon database
         env:
@@ -115,7 +117,8 @@ jobs:
         env:
           APP_NAME: ${{ steps.plan.outputs.app }}
           PREVIEW_DATABASE: ${{ steps.plan.outputs.database }}
-          PRIVATE_URL: ${{ steps.plan.outputs.private_url }}
+          SITE_URL: ${{ steps.plan.outputs.site_url }}
+          EDGE_MODE: ${{ steps.plan.outputs.edge_mode }}
           PSAT_DATABASE_PASSWORD: ${{ secrets.NEON_STAGING_PASSWORD }}
           PSAT_STAGING_ADMIN_KEY: ${{ secrets.PSAT_STAGING_ADMIN_KEY }}
           STAGING_ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
@@ -130,6 +133,8 @@ jobs:
           STAGING_ARTIFACT_STORAGE_BUCKET: ${{ secrets.ARTIFACT_STORAGE_BUCKET }}
           STAGING_ARTIFACT_STORAGE_ACCESS_KEY: ${{ secrets.ARTIFACT_STORAGE_ACCESS_KEY }}
           STAGING_ARTIFACT_STORAGE_SECRET_KEY: ${{ secrets.ARTIFACT_STORAGE_SECRET_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_BLOODHOUND_PRICE_ID: ${{ secrets.STRIPE_BLOODHOUND_PRICE_ID }}
           # The staging branch's Neon Auth URL (not a secret). Unset leaves preview sign-in off.
           STAGING_NEON_AUTH_BASE_URL: ${{ vars.STAGING_NEON_AUTH_BASE_URL }}
         run: |
@@ -140,6 +145,11 @@ jobs:
           for name in "${required[@]}"; do
             [[ -n "${!name:-}" ]] || { echo "::error::Missing staging secret $name"; exit 1; }
           done
+          [[ "$STRIPE_SECRET_KEY" == sk_test_?* || "$STRIPE_SECRET_KEY" == rk_test_?* ]] || {
+            echo "::error::Expected STRIPE_SECRET_KEY for the Stripe sandbox"
+            exit 1
+          }
+          [[ "$STRIPE_BLOODHOUND_PRICE_ID" == price_?* ]] || { echo "::error::Expected sandbox price ID"; exit 1; }
           DB_URL=$(python -m deploy.preview.control database-url \
             --user "$NEON_STAGING_RUNTIME_USER" --host "$NEON_STAGING_RUNTIME_POOLER_HOST" \
             --database "$PREVIEW_DATABASE")
@@ -155,7 +165,9 @@ jobs:
           flyctl secrets set --stage -a "$APP_NAME" \
             DATABASE_URL="$DB_URL" PSAT_LIFECYCLE_DATABASE_URL="$LIFECYCLE_DB_URL" \
             PSAT_ADMIN_KEY="$PSAT_STAGING_ADMIN_KEY" \
-            PSAT_EDGE_MODE="preview" PSAT_SITE_ORIGIN="$PRIVATE_URL" \
+            PSAT_EDGE_MODE="$EDGE_MODE" PSAT_SITE_ORIGIN="$SITE_URL" \
+            STRIPE_SECRET_KEY="$STRIPE_SECRET_KEY" STRIPE_BLOODHOUND_PRICE_ID="$STRIPE_BLOODHOUND_PRICE_ID" \
+            STRIPE_RETURN_ORIGIN="$SITE_URL" \
             ETHERSCAN_API_KEY="$STAGING_ETHERSCAN_API_KEY" \
             ERPC_BASE_URL="$STAGING_ERPC_BASE_URL" ERPC_SECRET="$STAGING_ERPC_SECRET" \
             ENVIO_API_TOKEN="$STAGING_ENVIO_API_TOKEN" TAVILY_API_KEY="$STAGING_TAVILY_API_KEY" \
@@ -172,6 +184,21 @@ jobs:
             flyctl secrets set --stage -a "$APP_NAME" \
               NEON_AUTH_BASE_URL="$STAGING_NEON_AUTH_BASE_URL" PSAT_AUTH_PROVIDERS="google"
           fi
+
+      - uses: astral-sh/setup-uv@v5
+      - name: Register the preview sign-in origin
+        env:
+          NEON_STAGING_AUTH_API_KEY: ${{ secrets.NEON_STAGING_AUTH_API_KEY }}
+          NEON_STAGING_AUTH_PROJECT_ID: ${{ vars.NEON_STAGING_AUTH_PROJECT_ID }}
+          NEON_STAGING_AUTH_BRANCH_ID: ${{ vars.NEON_STAGING_AUTH_BRANCH_ID }}
+          STAGING_NEON_AUTH_BASE_URL: ${{ vars.STAGING_NEON_AUTH_BASE_URL }}
+        run: uv run --locked python -m deploy.preview.neon_origin ensure
+
+      - name: Register the preview Stripe sandbox webhook
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_BLOODHOUND_PRICE_ID: ${{ secrets.STRIPE_BLOODHOUND_PRICE_ID }}
+        run: uv run --locked python -m deploy.preview.stripe_webhook ensure
 
       - name: Stage app-scoped worker lifecycle token
         env:
@@ -192,7 +219,7 @@ jobs:
           echo "::add-mask::$token"
           printf 'PSAT_WORKER_LIFECYCLE_TOKEN=%s\n' "$token" | flyctl secrets import --stage -a "$APP_NAME"
 
-      - name: Generate private preview Fly configuration
+      - name: Generate preview Fly configuration
         run: |
           # Previews run production's fly.toml with only the allowlisted
           # differences in deploy/preview/control.py. Fly resolves
@@ -203,16 +230,21 @@ jobs:
             --app-prefix "$PSAT_PREVIEW_APP_PREFIX" \
             --source fly.toml --output "$GITHUB_WORKSPACE/fly-preview.toml"
 
-      - name: Deploy private preview
+      - name: Deploy preview with Flycast
         run: |
           flyctl deploy -a "${{ steps.plan.outputs.app }}" --config "$GITHUB_WORKSPACE/fly-preview.toml" \
             --remote-only --flycast --no-public-ips --ha=false \
             --build-arg GIT_SHA="${{ github.event.pull_request.head.sha }}"
 
-      - name: Verify private-only Fly addresses
+      - name: Allocate shared IPv4 after deploying the protected website
+        if: steps.plan.outputs.edge_mode == 'public-preview' && steps.ingress.outputs.has_shared_ipv4 == 'false'
+        run: flyctl ips allocate-v4 --shared -a "${{ steps.plan.outputs.app }}" --yes
+
+      - name: Verify preview Fly addresses
         run: |
           flyctl ips list -a "${{ steps.plan.outputs.app }}" --json > "$RUNNER_TEMP/fly-ips.json"
-          python -m deploy.preview.control validate-ip-inventory --inventory "$RUNNER_TEMP/fly-ips.json"
+          python -m deploy.preview.control validate-ip-inventory --inventory "$RUNNER_TEMP/fly-ips.json" \
+            --edge-mode "${{ steps.plan.outputs.edge_mode }}"
 
       - name: Start non-web process groups
         run: |
@@ -234,7 +266,31 @@ jobs:
           psql "sslmode=require host=$NEON_STAGING_ADMIN_HOST user=$NEON_STAGING_ADMIN_USER dbname=$PREVIEW_DATABASE" \
             -v ON_ERROR_STOP=1 -c "UPDATE worker_lifecycle SET paused = false WHERE id = 1;"
 
+      - name: Verify public website, webhook and operator access
+        if: steps.plan.outputs.edge_mode == 'public-preview'
+        env:
+          SITE_URL: ${{ steps.plan.outputs.site_url }}
+        run: |
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 5 --max-time 15 "$SITE_URL/account/plan" | grep -qi '<!doctype html'
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$SITE_URL/api/jobs")
+          [[ "$code" == "401" ]]
+          code=$(curl -sS -X POST -d '{}' -o /dev/null -w '%{http_code}' "$SITE_URL/api/billing/webhook")
+          [[ "$code" == "400" ]]
+          curl -fsS "$SITE_URL/api/plans" | jq -e 'any(.[]; .id == "pro" and .coming_soon == false)'
+          curl -fsS "$SITE_URL/api/auth/config" | jq -e '.enabled == true'
+
+      - name: Post public preview links
+        if: steps.plan.outputs.edge_mode == 'public-preview'
+        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405
+        with:
+          number: ${{ env.PR_NUMBER }}
+          header: psat-preview
+          message: |
+            [Open My plan](${{ steps.plan.outputs.site_url }}/account/plan)
+            Stripe sandbox webhook URL is `${{ steps.plan.outputs.site_url }}/api/billing/webhook`.
+
       - name: Post private preview instructions
+        if: steps.plan.outputs.edge_mode == 'preview'
         uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405
         with:
           number: ${{ env.PR_NUMBER }}
@@ -266,12 +322,14 @@ jobs:
       PSAT_PREVIEW_APP_PREFIX: ${{ vars.PSAT_PREVIEW_APP_PREFIX }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       PROXY_PORT: "18080"
+      PSAT_LIVE_URL: ${{ needs.deploy.outputs.edge_mode == 'public-preview' && needs.deploy.outputs.site_url || 'http://127.0.0.1:18080' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1
       - name: Validate app and open authenticated private proxy
+        if: needs.deploy.outputs.edge_mode == 'preview'
         run: |
           : "${FLY_API_TOKEN:?Set staging secret FLY_STAGING_DEPLOY_TOKEN}"
           # Derive the bounded app name locally before flyctl reads its network.
@@ -279,30 +337,29 @@ jobs:
             --organization "$PSAT_STAGING_FLY_ORG" --app-prefix "$PSAT_PREVIEW_APP_PREFIX"
           deploy/preview/private_proxy.sh start "${{ needs.deploy.outputs.app }}" \
             "$PSAT_STAGING_FLY_ORG" "$PROXY_PORT" "$RUNNER_TEMP/psat-private-proxy"
-      - name: Wait for preview health over private proxy
+      - name: Wait for preview health
         run: |
           for attempt in $(seq 1 24); do
-            if curl -fsS --max-time 5 "http://127.0.0.1:$PROXY_PORT/api/health" >/dev/null; then
+            if curl -fsS --max-time 5 "$PSAT_LIVE_URL/api/health" >/dev/null; then
               echo "preview healthy after attempt $attempt"
               exit 0
             fi
             sleep 5
           done
-          echo "::error::Preview never became healthy over its private Flycast route"
+          echo "::error::Preview never became healthy"
           exit 1
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --dev
-      - name: Run live suite through private proxy
+      - name: Run live suite against the preview
         env:
-          PSAT_LIVE_URL: http://127.0.0.1:18080
-          PSAT_LIVE_SITE_ORIGIN: ${{ needs.deploy.outputs.private_url }}
+          PSAT_LIVE_SITE_ORIGIN: ${{ needs.deploy.outputs.site_url }}
           PSAT_LIVE_PR_NUMBER: ${{ env.PR_NUMBER }}
           PSAT_ADMIN_KEY: ${{ secrets.PSAT_STAGING_ADMIN_KEY }}
           PSAT_LIVE_SUPPORTED_CHAIN_IDS: "1,8453"
           PSAT_LIVE_AUDIT_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.pull_request.head.sha }}/tests/fixtures/audits/sample_audit.pdf
         run: uv run pytest -m live -q
       - name: Close private proxy
-        if: always()
+        if: always() && needs.deploy.outputs.edge_mode == 'preview'
         run: deploy/preview/private_proxy.sh stop "${{ needs.deploy.outputs.app }}" "$PSAT_STAGING_FLY_ORG" "$PROXY_PORT" "$RUNNER_TEMP/psat-private-proxy"
       - name: Post sticky result
         if: always()
@@ -313,7 +370,7 @@ jobs:
           message: |
             ### Live integration tests: `${{ job.status }}`
 
-            Tests reached `${{ needs.deploy.outputs.app }}` only through an authenticated Fly private proxy.
+            Tests reached `${{ needs.deploy.outputs.app }}` using the `${{ needs.deploy.outputs.edge_mode }}` route.
             [Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
 
   destroy-preview-workers:

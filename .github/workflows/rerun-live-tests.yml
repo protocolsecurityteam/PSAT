@@ -55,37 +55,40 @@ jobs:
         id: plan
         run: |
           : "${FLY_API_TOKEN:?Set staging secret FLY_STAGING_DEPLOY_TOKEN}"
-          python -m deploy.preview.control plan --pr-number "$PR_NUMBER" \
+          GITHUB_BASE_REF=main python -m deploy.preview.control plan --pr-number "$PR_NUMBER" \
             --organization "$PSAT_STAGING_FLY_ORG" --app-prefix "$PSAT_PREVIEW_APP_PREFIX" \
             --github-output "$GITHUB_OUTPUT"
 
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1
 
       - name: Open authenticated private proxy
+        if: steps.plan.outputs.edge_mode != 'public-preview'
         run: |
           # The validated PR number, app prefix, and org determine the private route.
           deploy/preview/private_proxy.sh start "${{ steps.plan.outputs.app }}" \
             "$PSAT_STAGING_FLY_ORG" "$PROXY_PORT" "$RUNNER_TEMP/psat-private-proxy"
 
-      - name: Wait for preview health over private proxy
+      - name: Wait for preview health
+        env:
+          PREVIEW_URL: ${{ steps.plan.outputs.edge_mode == 'public-preview' && steps.plan.outputs.site_url || 'http://127.0.0.1:18080' }}
         run: |
           for attempt in $(seq 1 24); do
-            if curl -fsS --max-time 5 "http://127.0.0.1:$PROXY_PORT/api/health" >/dev/null; then
+            if curl -fsS --max-time 5 "$PREVIEW_URL/api/health" >/dev/null; then
               echo "preview healthy after attempt $attempt"
               exit 0
             fi
             sleep 5
           done
-          echo "::error::Preview never became healthy over its private Flycast route"
+          echo "::error::Preview never became healthy"
           exit 1
 
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --dev
 
-      - name: Run live suite through private proxy
+      - name: Run live suite against the preview
         env:
-          PSAT_LIVE_URL: http://127.0.0.1:18080
-          PSAT_LIVE_SITE_ORIGIN: ${{ steps.plan.outputs.private_url }}
+          PSAT_LIVE_URL: ${{ steps.plan.outputs.edge_mode == 'public-preview' && steps.plan.outputs.site_url || 'http://127.0.0.1:18080' }}
+          PSAT_LIVE_SITE_ORIGIN: ${{ steps.plan.outputs.site_url || steps.plan.outputs.private_url }}
           PSAT_LIVE_PR_NUMBER: ${{ env.PR_NUMBER }}
           PSAT_ADMIN_KEY: ${{ secrets.PSAT_STAGING_ADMIN_KEY }}
           PSAT_LIVE_SUPPORTED_CHAIN_IDS: "1,8453"
@@ -93,7 +96,7 @@ jobs:
         run: uv run --no-sync pytest -m live -q
 
       - name: Close private proxy
-        if: always() && steps.plan.outputs.app != ''
+        if: always() && steps.plan.outputs.app != '' && steps.plan.outputs.edge_mode != 'public-preview'
         run: deploy/preview/private_proxy.sh stop "${{ steps.plan.outputs.app }}" "$PSAT_STAGING_FLY_ORG" "$PROXY_PORT" "$RUNNER_TEMP/psat-private-proxy"
 
       - name: Post sticky result
@@ -105,5 +108,5 @@ jobs:
           message: |
             ### Manual live test rerun: `${{ job.status }}`
 
-            Tests reached `${{ steps.plan.outputs.app }}` only through an authenticated Fly private proxy.
+            Tests reached `${{ steps.plan.outputs.app }}`.
             [Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})

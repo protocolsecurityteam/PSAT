@@ -143,6 +143,7 @@ def test_fail_closed_config():
     for env in (
         {"FLY_APP_NAME": "psat"},
         {"FLY_APP_NAME": "psat", "PSAT_EDGE_MODE": "preview"},
+        {"FLY_APP_NAME": "psat", "PSAT_EDGE_MODE": "public-preview"},
         {"PSAT_EDGE_MODE": "typo"},
         {"PSAT_EDGE_MODE": "cloudflare"},
         {"FLY_APP_NAME": "psat-pr-test"},
@@ -356,6 +357,20 @@ def test_invalid_access_still_consumes_global_budget(edge_client, monkeypatch, j
     assert direct.headers["x-content-type-options"] == "nosniff"
 
 
+def test_stripe_webhook_accepts_public_delivery_only_on_the_reviewed_post_route(edge_client, monkeypatch):
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_fixture")
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_fixture")
+    monkeypatch.setenv("STRIPE_BLOODHOUND_PRICE_ID", "price_fixture")
+    monkeypatch.setenv("PSAT_PUBLIC_BASE_URL", "https://snif.example")
+    path = "/api/billing/webhook"
+    assert edge_client.post(path).status_code == 403
+    response = edge_client.post(path, headers=ORIGIN)
+    assert response.status_code == 400 and response.json()["detail"] == "Invalid Stripe webhook."
+    assert response.headers["cache-control"] == PRIVATE
+    assert edge_client.get(path, headers=ORIGIN).status_code == 403
+    assert edge_client.post(path + "/other", headers=ORIGIN).status_code == 403
+
+
 def test_account_routes_skip_operator_access_but_cookies_never_unlock_operator_routes(edge_client, monkeypatch):
     from unittest.mock import MagicMock
 
@@ -417,3 +432,39 @@ def test_production_does_not_start_with_the_admin_key(monkeypatch):
     with pytest.raises(ValueError, match="PSAT_ADMIN_KEY"):
         with TestClient(api.app):
             pass
+
+
+def test_public_preview_serves_plans_and_signed_webhook_but_guards_operator_routes(monkeypatch):
+    from fastapi import FastAPI
+    from starlette.middleware.cors import CORSMiddleware
+
+    from routers import deps, plans
+    from utils.edge import CloudflareBoundary
+
+    monkeypatch.setattr(deps, "ADMIN_KEY", "preview-admin")
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_example")
+    monkeypatch.setenv("STRIPE_BLOODHOUND_PRICE_ID", "price_example")
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_example")
+    monkeypatch.setenv("PSAT_SITE_ORIGIN", "https://psat-stage-pr-42.fly.dev")
+    app = FastAPI()
+    app.include_router(plans.router)
+    origin = "https://psat-stage-pr-42.fly.dev"
+    app.add_middleware(CORSMiddleware, allow_origins=[origin])
+    app.add_middleware(CloudflareBoundary, config=EdgeConfig.from_env({"PSAT_EDGE_MODE": "public-preview"}))
+
+    @app.get("/api/jobs")
+    def jobs():
+        return []
+
+    client = TestClient(app)
+    assert client.get("/api/plans").status_code == 200
+    assert client.post("/api/billing/webhook", json={}).status_code == 400
+    assert client.post("/api/me/billing/checkout").status_code == 401
+    preflight = client.options("/api/jobs", headers={"Origin": origin, "Access-Control-Request-Method": "GET"})
+    assert preflight.headers["Access-Control-Allow-Origin"] == origin
+    assert client.options("/api/jobs").status_code == 401
+    for path in ("/api/jobs", "/docs", "/operator/api/jobs"):
+        response = client.get(path)
+        assert response.status_code == 401
+        assert response.headers["Cache-Control"] == PRIVATE
+        assert client.get(path, headers={"X-PSAT-Admin-Key": "preview-admin"}).status_code == 200

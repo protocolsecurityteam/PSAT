@@ -1,4 +1,4 @@
-"""Fail-closed planning and validation for private PR previews.
+"""Fail-closed planning and validation for PR previews.
 
 This module has no remote write implementation. Workflows use its validated
 outputs before invoking flyctl, psql, or aws explicitly.
@@ -72,23 +72,28 @@ class PreviewPlan:
     app: str
     flycast_host: str
     private_url: str
+    site_url: str
+    edge_mode: str
     database: str
     artifact_prefix: str
 
 
-def build_plan(pr_number: str | int, organization: str, app_prefix: str) -> PreviewPlan:
+def build_plan(pr_number: str | int, organization: str, app_prefix: str, *, base_ref: str = "") -> PreviewPlan:
     pr = parse_pr_number(pr_number)
     org = validate_org(organization)
     prefix = validate_prefix(app_prefix)
     app = f"{prefix}-{pr}"
     if len(app) > 63 or app in _FORBIDDEN_APPS:
         raise ConfigurationError(f"invalid or forbidden generated Fly app: {app}")
+    public = base_ref in {"main", "staging", "feat/pug-bloodhound-plans"}
     return PreviewPlan(
         pr_number=pr,
         organization=org,
         app=app,
         flycast_host=f"{app}.flycast",
         private_url=f"http://{app}.flycast",
+        site_url=f"https://{app}.fly.dev" if public else f"http://{app}.flycast",
+        edge_mode="public-preview" if public else "preview",
         database=f"psat_pr_{pr}",
         artifact_prefix=f"pr-{pr}/",
     )
@@ -97,12 +102,11 @@ def build_plan(pr_number: str | int, organization: str, app_prefix: str) -> Prev
 # Previews run production's fly.toml; these are the only permitted differences (enforced by
 # tests/deploy/test_private_preview.py).
 PREVIEW_ENV = {
-    "PSAT_EDGE_MODE": "preview",
     # Pinned heights let eRPC's forever-cache replay runs instead of billing Alchemy. Roll forward by editing; the first
     # run at a new pin warms the cache.
     "PSAT_PIN_BLOCKS": "1:26079000,8453:51927000,10:157522000",
 }
-# The per-PR Flycast origin is staged as a secret.
+# The per-PR site origin is staged as a secret.
 PREVIEW_ENV_REMOVED = ("PSAT_SITE_ORIGIN",)
 PREVIEW_HTTP = {"force_https": False, "min_machines_running": 0}
 
@@ -153,8 +157,11 @@ def preview_config(production: Mapping[str, Any], plan: PreviewPlan) -> dict[str
     for key in PREVIEW_ENV_REMOVED:
         env.pop(key, None)
     env.update(PREVIEW_ENV)
+    env["PSAT_EDGE_MODE"] = plan.edge_mode
     http = config["http_service"]
     http.update(PREVIEW_HTTP)
+    if plan.edge_mode == "public-preview":
+        http["force_https"] = True
     for check in http.get("checks", []):
         # Production's placeholder health secret must never reach a preview.
         check.pop("headers", None)
@@ -168,7 +175,7 @@ def render_config(production_source: str, plan: PreviewPlan) -> str:
         raise ConfigurationError(f"cannot parse production fly.toml: {exc}") from exc
     rendered = dump_toml(preview_config(production, plan)) + "\n"
     required = (
-        "force_https = false",
+        f"force_https = {str(plan.edge_mode == 'public-preview').lower()}",
         'auto_stop_machines = "stop"',
         "auto_start_machines = true",
         "min_machines_running = 0",
@@ -176,7 +183,7 @@ def render_config(production_source: str, plan: PreviewPlan) -> str:
         'processes = ["web"]',
     )
     missing = [item for item in required if item not in rendered]
-    forbidden = ("force_https = true", ".fly.dev", 'app = "psat"', "snif.sh", "REPLACE_WITH_PSAT_HEALTH_SECRET")
+    forbidden = (".fly.dev", 'app = "psat"', "snif.sh", "REPLACE_WITH_PSAT_HEALTH_SECRET")
     present = [item for item in forbidden if item in rendered]
     if missing or present:
         raise ConfigurationError(f"unsafe preview config; missing={missing}, forbidden={present}")
@@ -230,15 +237,17 @@ def validate_app_inventory(payload: Any, plan: PreviewPlan, *, allow_missing: bo
     return True
 
 
-def validate_ip_inventory(payload: Any, *, allow_empty: bool = False) -> None:
+def validate_ip_inventory(payload: Any, *, allow_empty: bool = False, public_preview: bool = False) -> bool:
+    """Return whether the staging app already owns its shared public IPv4."""
     if isinstance(payload, dict):
         payload = payload.get("ips", payload.get("IPAddresses"))
     if not isinstance(payload, list):
         raise ConfigurationError("unexpected Fly IP inventory shape")
     if not payload and allow_empty:
-        return
+        return False
     if not payload:
         raise ConfigurationError("preview has no Flycast address")
+    shared_count = 0
     private_count = 0
     public = []
     for record in payload:
@@ -255,12 +264,17 @@ def validate_ip_inventory(payload: Any, *, allow_empty: bool = False) -> None:
         )
         if is_private:
             private_count += 1
+        elif public_preview and kind == "shared_v4" and parsed.version == 4 and parsed.is_global:
+            shared_count += 1
         else:
             public.append(address)
     if public:
         raise ConfigurationError(f"preview has public ingress addresses: {public}")
-    if private_count != 1:
+    if shared_count > 1 or (public_preview and not allow_empty and shared_count != 1):
+        raise ConfigurationError("public preview requires exactly one shared IPv4")
+    if private_count != 1 and not (allow_empty and private_count == 0):
         raise ConfigurationError(f"preview must have exactly one Flycast address, found {private_count}")
+    return shared_count == 1
 
 
 def validate_pr_record(payload: Any, *, pr_number: str | int, repository: str, head_sha: str | None) -> str:
@@ -295,7 +309,12 @@ def _write_github_output(path: Path, values: Mapping[str, str | int | bool]) -> 
 
 
 def _plan_from_args(args: argparse.Namespace) -> PreviewPlan:
-    return build_plan(args.pr_number, args.organization, args.app_prefix)
+    return build_plan(
+        args.pr_number,
+        args.organization,
+        args.app_prefix,
+        base_ref=os.getenv("GITHUB_BASE_REF", ""),
+    )
 
 
 def _add_plan_args(parser: argparse.ArgumentParser) -> None:
@@ -326,6 +345,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ip_parser = subparsers.add_parser("validate-ip-inventory")
     ip_parser.add_argument("--inventory", type=Path, required=True)
     ip_parser.add_argument("--allow-empty", action="store_true")
+
+    ip_parser.add_argument("--edge-mode", choices=["preview", "public-preview"], default="preview")
+    ip_parser.add_argument("--github-output", type=Path)
 
     pr_parser = subparsers.add_parser("validate-pr-record")
     pr_parser.add_argument("--record", type=Path, required=True)
@@ -361,7 +383,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 print(json.dumps({"exists": exists}))
         elif args.command == "validate-ip-inventory":
-            validate_ip_inventory(_load_json(args.inventory), allow_empty=args.allow_empty)
+            shared = validate_ip_inventory(
+                _load_json(args.inventory),
+                allow_empty=args.allow_empty,
+                public_preview=args.edge_mode == "public-preview",
+            )
+            if args.github_output:
+                _write_github_output(args.github_output, {"has_shared_ipv4": shared})
         elif args.command == "validate-pr-record":
             sha = validate_pr_record(
                 _load_json(args.record),

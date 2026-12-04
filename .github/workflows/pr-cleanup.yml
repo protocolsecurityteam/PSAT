@@ -2,7 +2,7 @@ name: PR cleanup
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, staging, feat/pug-bloodhound-plans]
     types: [closed]
 
 concurrency:
@@ -61,6 +61,20 @@ jobs:
             --organization "$PSAT_STAGING_FLY_ORG" --app-prefix "$PSAT_PREVIEW_APP_PREFIX" \
             --inventory "$RUNNER_TEMP/fly-apps.json" --allow-missing --github-output "$GITHUB_OUTPUT"
 
+      - uses: astral-sh/setup-uv@v5
+      - name: Remove the preview Stripe sandbox webhook
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+        run: uv run --locked python -m deploy.preview.stripe_webhook remove
+
+      - name: Remove the preview sign-in origin before releasing its hostname
+        env:
+          NEON_STAGING_AUTH_API_KEY: ${{ secrets.NEON_STAGING_AUTH_API_KEY }}
+          NEON_STAGING_AUTH_PROJECT_ID: ${{ vars.NEON_STAGING_AUTH_PROJECT_ID }}
+          NEON_STAGING_AUTH_BRANCH_ID: ${{ vars.NEON_STAGING_AUTH_BRANCH_ID }}
+          STAGING_NEON_AUTH_BASE_URL: ${{ vars.STAGING_NEON_AUTH_BASE_URL }}
+        run: uv run --locked python -m deploy.preview.neon_origin remove
+
       - name: Destroy validated staging Fly app
         if: steps.inventory.outputs.exists == 'true'
         run: flyctl apps destroy "${{ steps.plan.outputs.app }}" --yes
@@ -84,5 +98,5 @@ jobs:
         with:
           header: psat-preview
           message: |
-            Private preview `${{ steps.plan.outputs.app }}` and its staging-scoped database/artifact targets were cleaned up.
+            Preview `${{ steps.plan.outputs.app }}` and its staging-scoped database/artifact targets were cleaned up.
             Production-fork branches are outside routine staging credentials and require the separately approved exception runbook.

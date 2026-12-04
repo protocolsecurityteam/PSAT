@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api/client.js";
-import { requestSignIn, useSession } from "../api/session.js";
+import { refreshSession, requestSignIn, useSession } from "../api/session.js";
 import PlanArt from "./PlanArt.jsx";
 
 export function formatPrice(plan) {
@@ -14,7 +14,7 @@ export function formatPrice(plan) {
   return cents > 0 && plan.interval ? `${amount} / ${plan.interval}` : amount;
 }
 
-function PlanCard({ plan, current }) {
+function PlanCard({ plan, current, busy, onBuy }) {
   const headingId = `plan-${plan.id}-name`;
   const noteId = `plan-${plan.id}-buy-note`;
   return (
@@ -31,9 +31,11 @@ function PlanCard({ plan, current }) {
       </ul>
       {plan.price_cents > 0 && !current && (
         <div className="plan-action">
-          {/* There is no purchase route yet, so Buy stays disabled even for a plan that is no longer coming soon. */}
-          <button type="button" className="btn" disabled aria-disabled="true" aria-describedby={noteId}>Buy</button>
-          <span id={noteId} className="muted plan-action-note">{plan.coming_soon ? "Coming soon" : "Not available yet"}</span>
+          <button type="button" className="btn" disabled={busy || plan.coming_soon}
+            aria-describedby={plan.coming_soon ? noteId : undefined} onClick={onBuy}>
+            {busy ? "Please wait…" : "Buy"}
+          </button>
+          {plan.coming_soon && <span id={noteId} className="muted plan-action-note">Checkout unavailable</span>}
         </div>
       )}
     </section>
@@ -53,6 +55,45 @@ export default function PlansPage() {
     return () => { cancelled = true; };
   }, []);
 
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [billingError, setBillingError] = useState("");
+  const returned = new URLSearchParams(window.location.search).get("billing");
+  const accountId = user?.id;
+
+  useEffect(() => {
+    if (!accountId || !["success", "portal"].includes(returned)) return;
+    let cancelled = false;
+    setBusy(true);
+    api("/api/me/billing/sync", { method: "POST" })
+      .then(async ({ plan }) => {
+        if (cancelled) return;
+        await refreshSession();
+        if (!cancelled && returned === "success") {
+          setNotice(plan === "pro" ? "Your Bloodhound subscription is active." : "Payment is processing. Refresh to check your plan.");
+        }
+      })
+      .catch((err) => { if (!cancelled) setBillingError(err.message); })
+      .finally(() => { if (!cancelled) setBusy(false); });
+    return () => { cancelled = true; };
+  }, [accountId, returned]);
+
+  async function openBilling(action) {
+    if (status !== "signed_in") {
+      requestSignIn();
+      return;
+    }
+    setBusy(true);
+    setBillingError("");
+    try {
+      const { url } = await api(`/api/me/billing/${action}`, { method: "POST" });
+      window.location.assign(url);
+    } catch (err) {
+      setBillingError(err.message);
+      setBusy(false);
+    }
+  }
+
   const currentPlan = status === "signed_in" ? user?.plan : null;
 
   return (
@@ -67,14 +108,20 @@ export default function PlansPage() {
           <button type="button" className="btn" onClick={requestSignIn}>Sign in</button>
         </div>
       )}
+      {notice && <p role="status">{notice}</p>}
+      {billingError && <p className="account-error" role="alert">{billingError}</p>}
+      {returned === "cancelled" && <p role="status">Checkout cancelled.</p>}
       {error ? (
         <p className="account-error" role="alert">Couldn&apos;t load plans: {error}</p>
       ) : plans === null ? (
         <p className="muted">Loading…</p>
       ) : (
         <div className="plans-grid">
-          {plans.map((plan) => <PlanCard key={plan.id} plan={plan} current={plan.id === currentPlan} />)}
+          {plans.map((plan) => <PlanCard key={plan.id} plan={plan} current={plan.id === currentPlan} busy={busy || status === "unknown"} onBuy={() => openBilling("checkout")} />)}
         </div>
+      )}
+      {user?.has_billing_account && (
+        <div><button type="button" className="btn" disabled={busy} onClick={() => openBilling("portal")}>Manage billing</button></div>
       )}
     </main>
   );

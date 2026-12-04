@@ -141,6 +141,33 @@ def test_ip_inventory_requires_one_flycast_address_and_no_public_ingress() -> No
     validate_ip_inventory([], allow_empty=True)
 
 
+@pytest.mark.parametrize("base", ["main", "staging", "feat/pug-bloodhound-plans"])
+def test_deployed_prs_get_public_urls(base: str) -> None:
+    args = (42, "psat-staging", "psat-stage-pr")
+    plan = build_plan(*args, base_ref=base)
+    assert plan.site_url == "https://psat-stage-pr-42.fly.dev"
+    config = tomli.loads(render_config((ROOT / "fly.toml").read_text(), plan))
+    assert config["env"]["PSAT_EDGE_MODE"] == "public-preview"
+    assert config["http_service"]["force_https"] is True
+    for branch in ["", "unconfigured"]:
+        private = build_plan(*args, base_ref=branch)
+        assert private.edge_mode == "preview"
+        assert private.site_url == private.private_url
+
+
+def test_public_preview_ip_allocation_and_redeploy() -> None:
+    private = {"Address": "fdaa::1", "Type": "private_v6"}
+    shared = {"Address": "66.241.124.1", "Type": "shared_v4"}
+    assert not validate_ip_inventory([], public_preview=True, allow_empty=True)
+    assert not validate_ip_inventory([private], public_preview=True, allow_empty=True)
+    assert validate_ip_inventory([private, shared], public_preview=True)
+    for ips in ([private], [private, shared, shared], [shared], [private, {**shared, "Type": "v4"}]):
+        with pytest.raises(ConfigurationError):
+            validate_ip_inventory(ips, public_preview=True)
+    with pytest.raises(ConfigurationError):
+        validate_ip_inventory([private, shared], allow_empty=True)
+
+
 def _pr_record(*, number: int = 42, state: str = "open", repository: str = "org/repo", sha: str = "a" * 40):
     return {
         "number": number,
@@ -267,7 +294,9 @@ def test_deploy_and_http_jobs_enforce_private_path() -> None:
     assert "--flycast --no-public-ips" in pr
     assert "validate-ip-inventory" in pr
     assert "validate-app-inventory" in pr
-    assert 'PSAT_EDGE_MODE="preview"' in pr
+    assert 'PSAT_EDGE_MODE="$EDGE_MODE"' in pr
+    assert "ips allocate-v4 --shared" in pr
+    assert pr.index("Deploy preview with Flycast") < pr.index("ips allocate-v4 --shared")
     assert '--output "$GITHUB_WORKSPACE/fly-preview.toml"' in pr
     assert '--config "$GITHUB_WORKSPACE/fly-preview.toml"' in pr
     assert "$RUNNER_TEMP/fly-preview.toml" not in pr
@@ -294,7 +323,7 @@ def test_preview_deploy_provisions_managed_worker_lifecycle() -> None:
     assert "::add-mask::$token" in deploy_job
     assert "flyctl secrets import --stage" in deploy_job
     assert "PSAT_WORKER_LIFECYCLE_TOKEN=$" not in deploy_job
-    assert deploy_job.index("Stage app-scoped worker lifecycle token") < deploy_job.index("Deploy private preview")
+    assert deploy_job.index("Stage app-scoped worker lifecycle token") < deploy_job.index("Deploy preview with Flycast")
     assert deploy_job.index("Start non-web process groups") < deploy_job.index("Activate worker lifecycle")
     for workflow in (deploy_job, (WORKFLOWS / "reset-pr-db.yml").read_text()):
         assert "UPDATE worker_lifecycle SET paused = false WHERE id = 1;" in workflow

@@ -29,8 +29,10 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Display-only (see ``services.plans``); no API writes it.
     plan: Mapped[str] = mapped_column(String, nullable=False, default=DEFAULT_PLAN, server_default=DEFAULT_PLAN)
+
+    stripe_customer_id: Mapped[str | None] = mapped_column(String, unique=True)
+    stripe_checkout_session_id: Mapped[str | None] = mapped_column(String)
 
     __table_args__ = (
         CheckConstraint("plan IN (" + ", ".join(f"'{p}'" for p in PLAN_IDS) + ")", name="ck_users_plan_known"),
